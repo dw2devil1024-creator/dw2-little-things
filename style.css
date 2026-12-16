@@ -732,7 +732,7 @@
 #dw2-lt-theme-panel .dw2-lt-theme-bindings label{display:grid;gap:4px;min-width:0}
 #dw2-lt-theme-panel .dw2-lt-theme-bindings select{width:100%!important;min-height:36px!important;padding:6px 8px!important;background:color-mix(in srgb,currentColor 7%,transparent)!important;border:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;border-radius:7px!important}
 #dw2-lt-theme-panel p{margin:0!important;font-size:11px!important;overflow-wrap:anywhere}
-#dw2-lt-theme-panel .dw2-lt-theme-current,#dw2-lt-theme-panel .dw2-lt-theme-help{opacity:.72}
+#dw2-lt-theme-panel .dw2-lt-theme-current{opacity:.72}
 #dw2-lt-theme-panel .dw2-lt-theme-status{min-height:17px}
 
 

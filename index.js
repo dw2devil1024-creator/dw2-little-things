@@ -268,7 +268,7 @@ const appearance=(()=>{
   writeBridge(bridgeProps[2],p.opacity===null?null:String(p.opacity/100));
   writeBridge(bridgeProps[3],p.opacity===null?null:String(Math.min(100,p.opacity+12)/100));
   writeBridge(bridgeProps[4],p.blur===null?null:p.blur+'px');
-  setStatus('单主题联动 · '+(state.themeMode==='auto'?'跟随系统 · ':'')+(mode==='day'?'日间':'夜间')+' · '+(nativeSelect()?.value||'London'));
+  setStatus('单主题联动 · '+(state.themeMode==='auto'?'跟随系统 · ':'')+(mode==='day'?'日间':'夜间'));
   return true;
  }
  function setStrategy(value){if(!['single','pair'].includes(value))return;state.themeStrategy=value;lastApplied='';save();clearBridge();if(state.themeEnabled){if(value==='pair'&&!hostMod)void loadHost();else apply(true);}else setStatus('模式已保存；开启主题管理后生效。');refresh();}
@@ -365,7 +365,7 @@ const appearance=(()=>{
    if(pu?.theme_fallback!==name)hostMod.applyGlobalTheme(name);
    lastApplied=name;
    const actual=pu?.theme||nativeSelect()?.value||'';
-   setStatus((state.themeMode==='auto'?'跟随系统 · '+(media?.matches?'夜间':'日间'):state.themeMode==='day'?'日间':'夜间')+' · '+name+(actual&&actual!==name?'；当前聊天/角色绑定优先：'+actual:''));
+   setStatus((state.themeMode==='auto'?'跟随系统 · '+(media?.matches?'夜间':'日间'):state.themeMode==='day'?'日间':'夜间')+(actual&&actual!==name?' · 专属主题优先（全局：'+name+'）':''));
    refresh();return true;
   }catch(e){setStatus('切换失败：'+String(e?.message||e));return false;}
   finally{applying=false;}
@@ -441,10 +441,8 @@ const appearance=(()=>{
    field.onchange=()=>{editProfile(key,type==='color'?field.value:Number(field.value));save();};
    row.append(caption,output,field);material.append(row);
   }
-  const hint=el('p','dw2-lt-theme-help','仅调整支持联动的功能面板。底色浓度越低越透；日间建议浅色、夜间建议深色，文字配色不随自定义底色改变。');material.append(hint);
   const current=el('p','dw2-lt-theme-current'),message=el('p','dw2-lt-theme-status');message.setAttribute('role','status');
-  const help=el('p','dw2-lt-theme-help','双主题配对使用 TT 原生全局主题，角色/聊天绑定优先。单主题调色仅支持声明联动的主题。手动选择 TT 主题会暂停管理。');
-  dialog.append(head,enabled,strategy,modes,bindings,material,current,message,help);overlay.append(dialog);
+  dialog.append(head,enabled,strategy,modes,bindings,material,current,message);overlay.append(dialog);
   overlay.onclick=e=>{if(e.target===overlay)close();};overlay.onkeydown=e=>{if(e.key==='Escape')close();};
   document.body.append(overlay);panel=overlay;refresh();
  }
@@ -950,7 +948,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.8';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.9';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
