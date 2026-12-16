@@ -977,7 +977,7 @@ html[data-dw2-studio-text="1"] body #chat .mes .mes_text>q:not([class],[id]){
  -webkit-background-clip:var(--dw2-studio-quote-clip,text)!important;background-clip:var(--dw2-studio-quote-clip,text)!important;
  -webkit-text-fill-color:var(--dw2-studio-quote-fill)!important;text-decoration:var(--dw2-studio-quote-decoration)!important;
  text-decoration-color:var(--dw2-studio-quote-color)!important;text-underline-offset:.18em;
- text-shadow:0 0 var(--dw2-studio-glow) color-mix(in srgb,var(--dw2-studio-quote-color) 55%,transparent)!important;
+ text-shadow:var(--dw2-studio-quote-shadow,none)!important;
 }
 html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(p,blockquote):not(:has(details,section,div,table,iframe,style,[class],[id]))>:is(em,i):not([class],[id]),
 html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(em,i):not([class],[id]){
@@ -985,7 +985,7 @@ html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(em,i):not([class],[
  -webkit-background-clip:var(--dw2-studio-em-clip,text)!important;background-clip:var(--dw2-studio-em-clip,text)!important;
  -webkit-text-fill-color:var(--dw2-studio-em-fill)!important;text-decoration:var(--dw2-studio-em-decoration)!important;
  text-decoration-color:var(--dw2-studio-em-color)!important;text-underline-offset:.18em;font-style:var(--dw2-studio-italic)!important;
- text-shadow:0 0 var(--dw2-studio-glow) color-mix(in srgb,var(--dw2-studio-em-color) 55%,transparent)!important;
+ text-shadow:var(--dw2-studio-em-shadow,none)!important;
 }
 
 /* v0.9.2 — independent gradients and image sources */
@@ -1025,3 +1025,6 @@ html[data-dw2-studio-text="1"][data-dw2-studio-em-weight="1"] body #chat .mes .m
 #dw2-lt-theme-panel .dw2-lt-studio-gradient-grid>button{display:flex!important;flex-direction:column;align-items:stretch;justify-content:center;gap:4px;min-width:0;min-height:42px!important;padding:5px!important;line-height:1.3!important;font-size:10px!important;text-align:center}
 #dw2-lt-theme-panel .dw2-lt-studio-gradient-swatch{display:block;height:10px;border-radius:3px;flex:none;box-shadow:inset 0 0 0 1px rgba(128,128,128,.15)}
 #dw2-lt-theme-panel .dw2-lt-studio-gradient-grid>button[aria-pressed=true]{border-color:color-mix(in srgb,currentColor 65%,transparent)!important}
+
+/* v0.9.9: empty scope notice is not a spacer. */
+#dw2-lt-theme-panel .dw2-lt-studio-scope-note:empty{display:none!important}
