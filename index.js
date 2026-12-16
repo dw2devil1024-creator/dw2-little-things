@@ -221,6 +221,24 @@ const appearance=(()=>{
  state.themeNight=typeof state.themeNight==='string'?state.themeNight:'';
  state.themeStrategy=state.themeStrategy==='single'?'single':'pair';
  const defaults={day:{color:'#f5efe7',opacity:72,blur:18},night:{color:'#262426',opacity:50,blur:18}};
+ const palettes={
+  day:[
+   {id:'pearl',name:'珍珠雾',color:'#f0ece6',opacity:76,blur:22},
+   {id:'champagne',name:'香槟纱',color:'#e9d7bd',opacity:75,blur:20},
+   {id:'rose',name:'烟粉笺',color:'#e6cfd5',opacity:77,blur:22},
+   {id:'ice',name:'冰川蓝',color:'#cedfe5',opacity:76,blur:24},
+   {id:'sage',name:'月桂绿',color:'#d5ded2',opacity:76,blur:21},
+   {id:'lilac',name:'鸢尾雾',color:'#ddd6e9',opacity:77,blur:22}
+  ],
+  night:[
+   {id:'obsidian',name:'黑曜雾',color:'#202328',opacity:54,blur:22},
+   {id:'london',name:'伦敦烟',color:'#332d2b',opacity:45,blur:20},
+   {id:'blue',name:'深海蓝',color:'#253543',opacity:55,blur:24},
+   {id:'rosewood',name:'暮玫瑰',color:'#46323c',opacity:53,blur:22},
+   {id:'forest',name:'松影绿',color:'#293b35',opacity:53,blur:22},
+   {id:'violet',name:'紫夜纱',color:'#383346',opacity:55,blur:23}
+  ]
+ };
  const clamp=(x,min,max)=>Math.max(min,Math.min(max,Math.round(x)));
  function cleanProfile(p){
   p=p&&typeof p==='object'?p:{};
@@ -259,6 +277,13 @@ const appearance=(()=>{
   const mode=effectiveMode();state.themeProfiles[mode]=cleanProfile({...state.themeProfiles[mode],[key]:value});
   applyBridge();refreshProfile();
  }
+ function selectPalette(id){
+  if(!active||!state.themeEnabled||state.themeStrategy!=='single'||!supportsBridge()||(state.themeMode==='auto'&&!media))return false;
+  const mode=effectiveMode(),choice=palettes[mode].find(p=>p.id===id);
+  if(!choice)return false;
+  state.themeProfiles[mode]=cleanProfile(choice);
+  save();applyBridge();refreshProfile();return true;
+ }
  function resetProfile(){state.themeProfiles[effectiveMode()]=cleanProfile(null);save();if(state.themeEnabled)apply();refreshProfile();}
  function refreshProfile(){
   if(!panel)return;
@@ -268,9 +293,22 @@ const appearance=(()=>{
   panel.querySelectorAll('[data-theme-strategy]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeStrategy===state.themeStrategy)));
   const label=box.querySelector('.dw2-lt-theme-material-label');label.textContent=!supported?'请先导入并选用 London V3.2 日夜调色版。':(mode==='day'?'日间':'夜间')+' · 独立记忆';
   const color=p.color??d.color,opacity=p.opacity??d.opacity,blur=p.blur??d.blur;
+  const paletteBox=box.querySelector('.dw2-lt-theme-palettes');
+  if(paletteBox.dataset.mode!==mode){
+   paletteBox.dataset.mode=mode;
+   paletteBox.replaceChildren(...palettes[mode].map(choice=>{
+    const b=el('button','dw2-lt-theme-palette');b.type='button';b.dataset.palette=choice.id;
+    const dot=el('span','dw2-lt-theme-swatch');dot.style.setProperty('--dw2-swatch',choice.color);
+    dot.setAttribute('aria-hidden','true');b.append(dot,el('span','',choice.name));
+    b.title=choice.name+' · '+choice.color.toUpperCase()+' · '+choice.opacity+'% · '+choice.blur+'px';
+    b.onclick=()=>selectPalette(choice.id);return b;
+   }));
+  }
+  for(const b of paletteBox.children){const choice=palettes[mode].find(x=>x.id===b.dataset.palette);b.disabled=!can;b.setAttribute('aria-pressed',String(!!choice&&choice.color===color&&choice.opacity===opacity&&choice.blur===blur));}
   for(const [key,value,display] of [['color',color,color.toUpperCase()],['opacity',opacity,opacity+'%'],['blur',blur,blur+' px']]){
    const field=box.querySelector('[data-material-key="'+key+'"]');
    if(field.value!==String(value))field.value=String(value);field.disabled=!can;
+   if(key!=='color'){const min=Number(field.min),max=Number(field.max);const percent=(Number(value)-min)/(max-min)*100;field.style.setProperty('--dw2-lt-theme-percent',percent+'%');}
    const out=box.querySelector('[data-material-value="'+key+'"]');if(out.textContent!==display)out.textContent=display;
   }
   const preview=box.querySelector('.dw2-lt-theme-preview');
@@ -393,6 +431,8 @@ const appearance=(()=>{
   const materialTitle=el('div');materialTitle.append(el('strong','','玻璃材质'),el('small','dw2-lt-theme-material-label',''));
   const reset=el('button','dw2-lt-theme-reset','恢复默认');reset.type='button';reset.onclick=resetProfile;materialHead.append(materialTitle,reset);material.append(materialHead);
   const preview=el('div','dw2-lt-theme-preview');preview.append(el('span','','LONDON / GLASS'),el('strong','','材质预览'));material.append(preview);
+  const paletteHeader=el('div','dw2-lt-theme-palette-title','精选配色');
+  const paletteBox=el('div','dw2-lt-theme-palettes');material.append(paletteHeader,paletteBox);
   for(const [key,label,type,min,max] of [['color','玻璃底色','color',0,0],['opacity','底色浓度','range',25,100],['blur','背景模糊','range',0,36]]){
    const row=el('label','dw2-lt-theme-material-row'),caption=el('span','',label),output=el('span','dw2-lt-theme-value',''),field=el('input','dw2-lt-theme-material-input');
    output.dataset.materialValue=key;field.dataset.materialKey=key;field.type=type;field.setAttribute('aria-label',label);
@@ -910,7 +950,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.7';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.8';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
