@@ -835,3 +835,22 @@
 #dw2-lt-theme-panel .dw2-lt-theme-palette-groups button[aria-pressed=true]{background:color-mix(in srgb,currentColor 9%,transparent)!important;border-color:color-mix(in srgb,currentColor 18%,transparent)!important;opacity:1}
 #dw2-lt-theme-panel .dw2-lt-theme-preview[data-mode=day]{color:#504842!important}
 #dw2-lt-theme-panel .dw2-lt-theme-preview[data-mode=day]>span,#dw2-lt-theme-panel .dw2-lt-theme-preview[data-mode=day]>strong{text-shadow:none!important}
+
+/* v0.8.2 header pane */
+#dw2-lt-theme-panel .dw2-lt-appearance-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+#dw2-lt-theme-panel .dw2-lt-header-pane{display:flex;flex-direction:column;gap:10px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-header-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#dw2-lt-theme-panel .dw2-lt-header-pane small{font-size:11px;opacity:.72;overflow-wrap:anywhere}
+#dw2-lt-theme-panel .dw2-lt-header-scopes,#dw2-lt-theme-panel .dw2-lt-header-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#dw2-lt-theme-panel .dw2-lt-header-designs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#dw2-lt-theme-panel .dw2-lt-header-pane button{border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;border-radius:7px!important;background:transparent!important;padding:6px!important;min-height:34px!important;cursor:pointer;white-space:normal;overflow-wrap:anywhere;font-size:11px!important}
+#dw2-lt-theme-panel .dw2-lt-header-pane button[aria-pressed=true]{background:color-mix(in srgb,currentColor 13%,transparent)!important;border-color:color-mix(in srgb,currentColor 48%,transparent)!important}
+#dw2-lt-theme-panel .dw2-lt-header-pane button:disabled{opacity:.4!important;cursor:default}
+#dw2-lt-theme-panel .dw2-lt-header-designs button{display:grid!important;text-align:left;gap:3px;min-height:60px!important;padding:8px!important}
+#dw2-lt-theme-panel .dw2-lt-header-designs strong{font-size:17px;font-weight:500;line-height:1.25}
+#dw2-lt-theme-panel .dw2-lt-header-weather-controls{display:grid;gap:7px;border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);padding-top:8px}
+#dw2-lt-theme-panel .dw2-lt-header-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+#dw2-lt-theme-panel .dw2-lt-header-search input{min-width:0!important;width:100%!important;box-sizing:border-box!important;color:inherit!important;background:color-mix(in srgb,currentColor 5%,transparent)!important;border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;border-radius:7px!important;margin:0!important;font:inherit!important;padding:6px!important}
+#dw2-lt-theme-panel .dw2-lt-header-results{display:grid;gap:4px;max-height:145px;overflow:auto}
+#dw2-lt-theme-panel .dw2-lt-header-results:empty,#dw2-lt-theme-panel .dw2-lt-header-search-status:empty{display:none}
+#dw2-lt-theme-panel .dw2-lt-header-results button{text-align:left}

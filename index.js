@@ -439,7 +439,7 @@ const appearance=(()=>{
  }
  function setMode(mode){if(!MODES.includes(mode))return;state.themeMode=mode;save();if(state.themeEnabled)apply(true);else setStatus('模式已保存；开启主题管理后生效。');refresh();}
  function setBinding(key,value){if(!['themeDay','themeNight'].includes(key))return;if(value&&!available().some(o=>o.value===value))return;state[key]=value;save();if(state.themeEnabled)apply(true);refresh();}
- function close(){if(panel){save();atmosphere.close();}panel?.remove();panel=null;}
+ function close(){if(panel){save();atmosphere.close();journalHeader.close();}panel?.remove();panel=null;}
  function openPanel(initialTab='theme'){
   if(panel?.isConnected){showTab(initialTab);refresh();return;}
   close();
@@ -449,7 +449,7 @@ const appearance=(()=>{
   title.append(el('small','','APPEARANCE / DW2'),el('strong','','外观管理'));
   const x=el('button','dw2-lt-theme-close','×');x.type='button';x.setAttribute('aria-label','关闭外观管理');x.onclick=close;head.append(title,x);
   const tabs=el('div','dw2-lt-appearance-tabs');
-  for(const [id,label] of [['theme','主题'],['atmos','氛围']]){const b=el('button','',label);b.type='button';b.dataset.appearanceTab=id;b.onclick=()=>showTab(id);tabs.append(b);}
+  for(const [id,label] of [['theme','主题'],['atmos','氛围'],['header','顶栏']]){const b=el('button','',label);b.type='button';b.dataset.appearanceTab=id;b.onclick=()=>showTab(id);tabs.append(b);}
   const themePane=el('section','dw2-lt-appearance-theme');
   const enabled=el('label','dw2-lt-theme-enabled-row'),check=el('input','dw2-lt-theme-enable');check.type='checkbox';check.checked=state.themeEnabled;check.onchange=()=>setEnabled(check.checked);enabled.append(el('span','','启用主题管理'),check);
   const strategy=el('div','dw2-lt-theme-strategy');
@@ -479,15 +479,16 @@ const appearance=(()=>{
   const current=el('p','dw2-lt-theme-current'),message=el('p','dw2-lt-theme-status');message.setAttribute('role','status');
   themePane.append(enabled,modes,bindings,material,current,message,advanced);
   const atmosPane=atmosphere.buildPane();
-  dialog.append(head,tabs,themePane,atmosPane);overlay.append(dialog);
+  const headerPane=journalHeader.buildPane();dialog.append(head,tabs,themePane,atmosPane,headerPane);overlay.append(dialog);
   overlay.onclick=e=>{if(e.target===overlay)close();};overlay.onkeydown=e=>{if(e.key==='Escape')close();};
   document.body.append(overlay);panel=overlay;showTab(initialTab);refresh();
  }
  function showTab(next){
-  tab=next==='atmos'?'atmos':'theme';
+  tab=['theme','atmos','header'].includes(next)?next:'theme';
   if(!panel)return;
   panel.querySelector('.dw2-lt-appearance-theme').hidden=tab!=='theme';
   panel.querySelector('#dw2-lt-atmos-panel').hidden=tab!=='atmos';
+  panel.querySelector('.dw2-lt-header-pane').hidden=tab!=='header';
   panel.querySelectorAll('[data-appearance-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.appearanceTab===tab)));
   panel.querySelector('#dw2-lt-theme-panel').scrollTop=0;
  }
@@ -646,6 +647,110 @@ const atmosphere=(()=>{
  function settingsBox(){const box=el('div','dw2-lt-module-box'),label=el('label','dw2-lt-switch'),check=el('input');check.type='checkbox';check.id='dw2-lt-atmos-enabled';check.checked=cfg.enabled;check.onchange=()=>setEnabled(check.checked);label.append(check,document.createTextNode(' 启用动态氛围'));box.append(label);return box;}
  function init(){if(cfg.enabled)update();}
  return {init,stop,close,buildPane,settingsBox,setEnabled};
+})();
+
+
+/* Header bridge v0.8.2. No mutation of native drawer layout. */
+const journalHeader=(()=>{
+ const designs=[
+ ['london','London.','PRIVATE JOURNAL','现代杂志','PRIVATE EDITION','#d6cec8',0,600,16,'normal','.005em',true],
+ ['spring','春 山','一卷风月 · 半纸浮生','古风诗笺','岁时有序','#ddcdb5',1,500,16,'normal','.06em',false],
+ ['cinema','SCENE.','THE STORY CONTINUES','都市电影','THE NEXT SCENE','#d5d6df',0,600,16,'normal','.07em',true],
+ ['letter','Lettre.','WORDS LEFT UNSENT','浪漫手札','未完的来信','#d4b8bf',1,500,17,'italic','.01em',true],
+ ['changan','长安旧事','山河万里 · 故人如初','中式典藏','故人如初','#d9c5a9',1,500,16,'normal','.045em',false],
+ ['archive','ARCHIVE','PERSONAL COLLECTION','极简冷调','PRIVATE COLLECTION','#c5cbd1',0,500,14,'normal','.11em',true]];
+ const valid=id=>designs.some(d=>d[0]===id), fonts=['-apple-system, BlinkMacSystemFont, Arial, sans-serif','"Noto Serif SC","Songti SC",serif'];
+ const cleanMap=x=>{const o=Object.create(null);if(x&&typeof x==='object')for(const [k,v] of Object.entries(x))if(k.length<1000&&valid(v))o[k]=v;return o;};
+ function cleanLocation(x){if(!x||typeof x.lat!=='number'||typeof x.lon!=='number'||!Number.isFinite(x.lat)||!Number.isFinite(x.lon)||Math.abs(x.lat)>90||Math.abs(x.lon)>180)return null;return {lat:Math.round(x.lat*100)/100,lon:Math.round(x.lon*100)/100,label:String(x.label||'当前位置').trim().slice(0,40)||'当前位置'};}
+ const old=state.journalHeader||{},cfg=state.journalHeader={enabled:old.enabled!==false,global:valid(old.global)?old.global:'london',characters:cleanMap(old.characters),chats:cleanMap(old.chats),weather:old.weather===true,location:cleanLocation(old.location)};
+ const keys=['title','subtitle','font','weight','size','style','color','spacing','right','icon','right-pad','right-font'].map(x=>'--dw2-lj-header-'+x);
+ let active=false,panel=null,scope='global',last=null,due=0,req=null,searchReq=null,locEpoch=0,status='',searchStatus='',choices=[],bus=null,event=null,ctxSig='';
+ const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
+ const bridge=()=>{try{return getComputedStyle(document.documentElement).getPropertyValue('--dw2-lj-header-bridge').trim()==='1';}catch{return false;}};
+ function context(){try{
+  if(document.body?.classList.contains('jd-bookshelf-home-active')||document.querySelector('#chat .welcomePanel'))return {entity:'',chat:''};
+  const c=globalThis.SillyTavern?.getContext?.(),id=c?.getCurrentChatId?.()??c?.chatId;if(id===undefined||id===null||id==='')return {entity:'',chat:''};
+  const avatar=c?.characters?.[c?.characterId]?.avatar;
+  const entity=c?.groupId!==undefined&&c?.groupId!==null&&c.groupId!==''?'group:'+c.groupId:avatar?'character:'+avatar:'';
+  return {entity,chat:entity?JSON.stringify([entity,String(id)]):''};
+ }catch{return {entity:'',chat:''};}}
+ const resolved=(c=context())=>cfg.chats[c.chat]||cfg.characters[c.entity]||cfg.global;
+ const design=()=>designs.find(d=>d[0]===resolved())||designs[0];
+ const svg=s=>'url("data:image/svg+xml,'+encodeURIComponent(s)+'")';
+ const quote=s=>JSON.stringify(String(s));
+ const xml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+ function weatherKind(code,day){if(code===0)return day?'sun':'moon';if([1,2,3].includes(code))return 'cloud';if([45,48].includes(code))return 'fog';if([71,73,75,77,85,86].includes(code))return 'snow';if([95,96,99].includes(code))return 'storm';if([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code))return 'rain';return 'unknown';}
+ const weatherNames={sun:'晴',moon:'晴夜',cloud:'多云',fog:'雾',snow:'雪',rain:'雨',storm:'雷雨',unknown:'未知'};
+ const icons={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',moon:'<path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>',cloud:'<path d="M6 18h12a4 4 0 0 0 0-8 6 6 0 0 0-11-1 4.5 4.5 0 0 0-1 9Z"/>',fog:'<path d="M6 14h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1M3 18h18M6 22h12"/>',snow:'<path d="M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3"/>',rain:'<path d="M6 14h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1 4 4 0 0 0-1 8ZM8 17l-2 4m7-4-2 4m7-4-2 4"/>',storm:'<path d="M6 13h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1M13 12l-4 6h4l-2 5"/>'};
+ function clear(){const r=document.documentElement;r.removeAttribute('data-dw2-lj-header');for(const k of keys)if(r.style.getPropertyValue(k))r.style.removeProperty(k);}
+ function display(){if(!active||!cfg.enabled||!bridge()){clear();return;}
+  const d=design(),r=document.documentElement;if(r.getAttribute('data-dw2-lj-header')!==d[0])r.setAttribute('data-dw2-lj-header',d[0]);
+  let right=d[4],icon='none',pad='23px';
+  if(cfg.weather&&d[11]){const label=cfg.location?.label||'';
+   if(last&&Date.now()-last.at<3600000){right=(label.slice(0,12)||'LOCAL')+' · '+Math.round(last.temp*10)/10+'°C'+(Date.now()-last.at>1200000?'*':'');
+    if(icons[last.kind]){icon=svg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+d[5]+'" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">'+icons[last.kind]+'</svg>');pad='38px';}
+   }else right=label?label.slice(0,12)+' · --°C':'天气未设置';
+  }
+  const subtitle=svg('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="9" viewBox="0 0 144 9"><text x="0" y="7" font-family="Arial,sans-serif" font-size="7" letter-spacing=".8" fill="'+d[5]+'">'+xml(d[2])+'</text></svg>');
+  const values=[quote(d[1]),subtitle,fonts[d[6]],String(d[7]),d[8]+'px',d[9],d[5],d[10],quote(right),icon,pad,fonts[d[6]]];keys.forEach((k,i)=>{if(r.style.getPropertyValue(k)!==values[i])r.style.setProperty(k,values[i]);});
+ }
+ const canWeather=()=>active&&cfg.enabled&&bridge()&&cfg.weather&&!!cfg.location&&design()[11]&&!document.hidden;
+ function cancel(){req?.abort();req=null;}
+ function setStatus(t){status=t;refresh();}
+ async function json(url,ctl){const timer=setTimeout(()=>ctl.abort(),12000);try{const r=await fetch(url,{signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}}
+ async function forecast(force=false){
+  if(!canWeather()||req||(!force&&Date.now()<due))return;
+  const loc=cfg.location,ctl=new AbortController();req=ctl;due=Date.now()+900000;setStatus('正在更新天气…');
+  try{const q=new URLSearchParams({latitude:String(loc.lat),longitude:String(loc.lon),current:'temperature_2m,weather_code,is_day',temperature_unit:'celsius',timezone:'auto',forecast_days:'1'});
+   const d=await json('https://api.open-meteo.com/v1/forecast?'+q,ctl),c=d.current;
+   if(req!==ctl||!canWeather()||cfg.location!==loc)return;
+   if(typeof c?.temperature_2m!=='number'||!Number.isFinite(c.temperature_2m)||typeof c.weather_code!=='number')throw Error('invalid data');
+   last={temp:c.temperature_2m,kind:weatherKind(c.weather_code,c.is_day===1),at:Date.now()};setStatus(loc.label+' · '+weatherNames[last.kind]+' · '+last.temp+'°C');
+  }catch{if(req===ctl){due=Date.now()+120000;setStatus('天气暂不可用，可重试。'+(last?' 保留上次数据。':''));}}
+  finally{if(req===ctl)req=null;display();}
+ }
+ function tick(){if(!active)return;const c=context(),sig=JSON.stringify([c.entity,c.chat,resolved(c),bridge()]);if(sig!==ctxSig){ctxSig=sig;refresh();}if(!canWeather()&&req){cancel();due=0;}display();void forecast();}
+ function selectStyle(id){if(!valid(id)||!bridge()||!cfg.enabled)return false;const c=context();if(scope==='global')cfg.global=id;else if(scope==='character'&&c.entity)cfg.characters[c.entity]=id;else if(scope==='chat'&&c.chat)cfg.chats[c.chat]=id;else return false;save();tick();refresh();return true;}
+ function unbind(){const c=context();if(scope==='character'&&c.entity)delete cfg.characters[c.entity];if(scope==='chat'&&c.chat)delete cfg.chats[c.chat];save();tick();refresh();}
+ function stopSearch(){searchReq?.abort();searchReq=null;}
+ function setEnabled(v){cfg.enabled=!!v;if(!v){cancel();locEpoch++;stopSearch();due=0;}save();tick();refresh();}
+ function setWeather(v){cfg.weather=!!v;if(!v){cancel();locEpoch++;stopSearch();due=0;status='';}save();tick();refresh();}
+ function setLocation(x){const loc=cleanLocation(x);if(!loc)return false;locEpoch++;cancel();last=null;due=0;cfg.location=loc;status='';save();tick();refresh();return true;}
+ function clearLocation(){locEpoch++;cancel();stopSearch();cfg.location=null;last=null;due=0;status='';choices=[];searchStatus='';save();tick();refresh();}
+ async function searchCity(name){if(!active||!cfg.enabled||!cfg.weather||!bridge())return;name=String(name||'').trim().slice(0,80);if(name.length<2){searchStatus='请输入至少两个字符。';refresh();return;}stopSearch();const ctl=new AbortController();searchReq=ctl;choices=[];searchStatus='搜索中…';refresh();
+  try{const q=new URLSearchParams({name,count:'8',language:'zh',format:'json'});const d=await json('https://geocoding-api.open-meteo.com/v1/search?'+q,ctl);if(searchReq!==ctl)return;choices=(Array.isArray(d.results)?d.results:[]).slice(0,8).map(x=>({loc:cleanLocation({lat:x.latitude,lon:x.longitude,label:x.name}),name:[x.name,x.admin1,x.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ')})).filter(x=>x.loc);searchStatus=choices.length?'请选择城市':'未找到城市，试试英文名称。';}catch{if(searchReq===ctl)searchStatus='城市搜索失败，请检查网络。';}finally{if(searchReq===ctl)searchReq=null;refresh();}
+ }
+ function locate(){if(!active||!cfg.enabled||!cfg.weather||!bridge())return;if(!navigator.geolocation){setStatus('当前 WebView 不支持定位，请手动选城市。');return;}const token=++locEpoch;setStatus('等待系统定位授权…');try{navigator.geolocation.getCurrentPosition(p=>{if(token===locEpoch&&active&&cfg.weather&&cfg.enabled)setLocation({lat:p.coords.latitude,lon:p.coords.longitude,label:'当前位置'});},()=>{if(token===locEpoch)setStatus('无法定位，请授权或手动选城市。');},{enableHighAccuracy:false,timeout:12000,maximumAge:300000});}catch{setStatus('定位接口不可用，请手动选城市。');}}
+ function refresh(){if(!panel)return;const c=context(),ok=bridge(),selected=scope==='global'?cfg.global:scope==='character'?cfg.characters[c.entity]:cfg.chats[c.chat];
+  const q=s=>panel.querySelector(s);
+  q('.dw2-lt-header-enabled').checked=cfg.enabled;q('.dw2-lt-header-support').textContent=ok?'当前刊头 · '+design()[3]:'请导入 London V3.4 刊头联动版。';
+  panel.querySelectorAll('[data-header-scope]').forEach(b=>{const id=b.dataset.headerScope;b.disabled=id==='character'?!c.entity:id==='chat'?!c.chat:false;b.setAttribute('aria-pressed',String(scope===id));});
+  panel.querySelectorAll('[data-header-design]').forEach(b=>{b.disabled=!ok||!cfg.enabled||(scope==='character'&&!c.entity)||(scope==='chat'&&!c.chat);b.setAttribute('aria-pressed',String(b.dataset.headerDesign===selected));});
+  q('.dw2-lt-header-unbind').hidden=scope==='global';q('.dw2-lt-header-unbind').disabled=!selected;
+  q('.dw2-lt-header-weather').checked=cfg.weather;q('.dw2-lt-header-weather-controls').hidden=!cfg.weather;q('.dw2-lt-header-location').textContent=cfg.location?'已选：'+cfg.location.label:'尚未选择城市或定位';
+  q('.dw2-lt-header-weather-status').textContent=!ok?'当前主题不支持联动。':!design()[11]?'古风刊头不显示现实天气。':status||'天气每 15 分钟更新。';q('.dw2-lt-header-search-status').textContent=searchStatus;
+  const list=q('.dw2-lt-header-results'),sig=JSON.stringify(choices);if(list.dataset.sig!==sig){list.dataset.sig=sig;list.replaceChildren(...choices.map(x=>{const b=el('button','',x.name);b.type='button';b.onclick=()=>{setLocation(x.loc);choices=[];searchStatus='';refresh();};return b;}));}
+  panel.querySelectorAll('[data-header-weather-action]').forEach(b=>b.disabled=!ok||!cfg.enabled||!cfg.weather||(b.dataset.headerWeatherAction==='refresh'&&!cfg.location));
+ }
+ function close(){panel?.remove();panel=null;stopSearch();}
+ function buildPane(){close();const p=el('section','dw2-lt-header-pane');panel=p;scope='global';
+  const enable=el('label','dw2-lt-header-row'),check=el('input','dw2-lt-header-enabled');check.type='checkbox';check.onchange=()=>setEnabled(check.checked);enable.append(el('span','','启用刊头联动'),check);
+  const support=el('small','dw2-lt-header-support'),scopes=el('div','dw2-lt-header-scopes');
+  for(const [id,label] of [['global','全局'],['character','当前角色'],['chat','当前聊天']]){const b=el('button','',label);b.type='button';b.dataset.headerScope=id;b.onclick=()=>{scope=id;refresh();};scopes.append(b);}
+  const grid=el('div','dw2-lt-header-designs');for(const d of designs){const b=el('button');b.type='button';b.dataset.headerDesign=d[0];const t=el('strong','',d[1]);t.style.fontFamily=fonts[d[6]];t.style.fontStyle=d[9];b.append(t,el('small','',d[3]));b.onclick=()=>selectStyle(d[0]);grid.append(b);}
+  const un=el('button','dw2-lt-header-unbind','取消当前绑定 · 恢复上级');un.type='button';un.onclick=unbind;
+  const weather=el('label','dw2-lt-header-row'),w=el('input','dw2-lt-header-weather');w.type='checkbox';w.onchange=()=>setWeather(w.checked);weather.append(el('span','','显示真实天气'),w);
+  const controls=el('section','dw2-lt-header-weather-controls'),location=el('small','dw2-lt-header-location'),searchRow=el('div','dw2-lt-header-search'),input=el('input');input.type='search';input.placeholder='搜索城市 / City';input.setAttribute('aria-label','搜索城市');
+  function btn(name,key,fn){const b=el('button','',name);b.type='button';b.dataset.headerWeatherAction=key;b.onclick=fn;return b;}
+  searchRow.append(input,btn('搜索','search',()=>searchCity(input.value)));input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();void searchCity(input.value);}};
+  const results=el('div','dw2-lt-header-results'),searchInfo=el('small','dw2-lt-header-search-status'),actions=el('div','dw2-lt-header-actions');
+  actions.append(btn('授权定位','locate',locate),btn('刷新天气','refresh',()=>forecast(true)),btn('清除位置','clear',clearLocation));
+  controls.append(location,searchRow,searchInfo,results,actions,el('small','dw2-lt-header-privacy','定位仅按需读取，约公里级坐标发送至 Open-Meteo；城市搜索也由该服务处理。'),el('small','dw2-lt-header-weather-status'));
+  p.append(enable,support,scopes,grid,un,weather,controls);refresh();return p;
+ }
+ function init(){if(active)return;active=true;document.addEventListener('visibilitychange',tick);try{const c=globalThis.SillyTavern?.getContext?.();bus=c?.eventSource;event=(c?.eventTypes||c?.event_types)?.CHAT_CHANGED;if(event)bus?.on?.(event,tick);}catch{}tick();}
+ function stop(){active=false;locEpoch++;cancel();stopSearch();document.removeEventListener('visibilitychange',tick);if(event){try{if(bus?.removeListener)bus.removeListener(event,tick);else bus?.off?.(event,tick);}catch{}}bus=null;event=null;clear();close();}
+ return {init,stop,tick,buildPane,close};
 })();
 
 const cssEscape=s=>window.CSS?.escape?CSS.escape(s):s.replace(/[^a-zA-Z0-9_-]/g,c=>'\\'+c);
@@ -1142,7 +1247,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观与氛围 · v0.8.1';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.2';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
@@ -1254,15 +1359,15 @@ function setFloorEnabled(yes){
 }
 function mount(){
  mountSettings();mountMagicMenu();
- background.init();appearance.init();atmosphere.init();
+ background.init();appearance.init();atmosphere.init();journalHeader.init();
  if(state.floorEnabled)bindAutoFloorEvents();
  if(state.floatEnabled)startFloat();
  // Small menu/settings check: unlike the floating collector it does not scan chat DOM.
- if(!uiSyncTimer)uiSyncTimer=setInterval(()=>{mountSettings();mountMagicMenu();appearance.tick()},3000);
+ if(!uiSyncTimer)uiSyncTimer=setInterval(()=>{mountSettings();mountMagicMenu();appearance.tick();journalHeader.tick()},3000);
 }
 function unmount(){
  if(uiSyncTimer)clearInterval(uiSyncTimer);uiSyncTimer=0;
- stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();appearance.stop();appearance.close();atmosphere.stop();
+ stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();appearance.stop();appearance.close();atmosphere.stop();journalHeader.stop();
  document.getElementById('dw2-lt-atmos-magic-entry')?.remove();
  document.getElementById('dw2-lt-theme-magic-entry')?.remove();
  document.getElementById('dw2-lt-magic-entry')?.remove();
