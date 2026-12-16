@@ -284,6 +284,7 @@ const appearance=(()=>{
  }
  function themeProfiles(){
   const key=themeKey();if(!key)return null;
+  const own=studio.material(key);if(own)return own;
   if(!profiles[key]){profiles[key]=cleanProfiles(null);save();}
   return profiles[key];
  }
@@ -478,7 +479,7 @@ const appearance=(()=>{
  }
  function setMode(mode){if(!MODES.includes(mode))return;state.themeMode=mode;save();if(state.themeEnabled)apply(true);else setStatus('模式已保存；开启主题管理后生效。');refresh();}
  function setBinding(key,value){if(!['themeDay','themeNight'].includes(key))return;if(value&&!available().some(o=>o.value===value))return;state[key]=value;save();if(state.themeEnabled)apply(true);refresh();}
- function close(){if(panel){save();atmosphere.close();journalHeader.close();}panel?.remove();panel=null;}
+ function close(){if(panel){save();atmosphere.close();journalHeader.close();studio.close();}panel?.remove();panel=null;}
  function openPanel(initialTab='theme'){
   if(panel?.isConnected){showTab(initialTab);refresh();return;}
   close();
@@ -488,7 +489,7 @@ const appearance=(()=>{
   title.append(el('small','','APPEARANCE / DW2'),el('strong','','外观管理'));
   const x=el('button','dw2-lt-theme-close','×');x.type='button';x.setAttribute('aria-label','关闭外观管理');x.onclick=close;head.append(title,x);
   const tabs=el('div','dw2-lt-appearance-tabs');
-  for(const [id,label] of [['theme','主题'],['atmos','氛围'],['header','顶栏']]){const b=el('button','',label);b.type='button';b.dataset.appearanceTab=id;b.onclick=()=>showTab(id);tabs.append(b);}
+  for(const [id,label] of [['theme','主题'],['atmos','氛围'],['header','顶栏'],['studio','工作室']]){const b=el('button','',label);b.type='button';b.dataset.appearanceTab=id;b.onclick=()=>showTab(id);tabs.append(b);}
   const themePane=el('section','dw2-lt-appearance-theme');
   const enabled=el('label','dw2-lt-theme-enabled-row'),check=el('input','dw2-lt-theme-enable');check.type='checkbox';check.checked=state.themeEnabled;check.onchange=()=>setEnabled(check.checked);enabled.append(el('span','','启用主题管理'),check);
   const strategy=el('div','dw2-lt-theme-strategy');
@@ -519,18 +520,19 @@ const appearance=(()=>{
   themePane.append(enabled,modes,bindings,material,current,message,advanced);
   const atmosPane=atmosphere.buildPane();
   const headerPane=journalHeader.buildPane();
-  const content=el('div','dw2-lt-appearance-scroll');content.append(themePane,atmosPane,headerPane);
+  const content=el('div','dw2-lt-appearance-scroll');content.append(themePane,atmosPane,headerPane,studio.buildPane());
   dialog.append(head,tabs,content);overlay.append(dialog);
   overlay.onclick=e=>{if(e.target===overlay)close();};overlay.onkeydown=e=>{if(e.key==='Escape')close();};
   document.body.append(overlay);panel=overlay;showTab(initialTab);refresh();
  }
  function showTab(next){
   const previous=tab;
-  tab=['theme','atmos','header'].includes(next)?next:'theme';
+  tab=['theme','atmos','header','studio'].includes(next)?next:'theme';
   if(!panel)return;
   panel.querySelector('.dw2-lt-appearance-theme').hidden=tab!=='theme';
   panel.querySelector('#dw2-lt-atmos-panel').hidden=tab!=='atmos';
   panel.querySelector('.dw2-lt-header-pane').hidden=tab!=='header';
+  panel.querySelector('.dw2-lt-studio-pane').hidden=tab!=='studio';
   panel.querySelectorAll('[data-appearance-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.appearanceTab===tab)));
   const scroll=panel.querySelector('.dw2-lt-appearance-scroll');
   if(scroll&&previous!==tab)scroll.scrollTop=0;
@@ -548,7 +550,7 @@ const appearance=(()=>{
   }
   if(state.themeEnabled)start();
  }
- return {init,stop,close,open:openPanel,mountMagic,settingsBox,shortcut,tick,setEnabled};
+ return {init,stop,close,open:openPanel,mountMagic,settingsBox,shortcut,tick,setEnabled,capture:()=>themeProfiles()?cleanProfiles(themeProfiles()):null,themeKey};
 })();
 
 
@@ -562,8 +564,10 @@ const atmosphere=(()=>{
  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
  const clean=(v,d)=>typeof v==='number'&&Number.isFinite(v)?Math.round(clamp(v,0,100)):d;
  const old=state.atmosphere&&typeof state.atmosphere==='object'?state.atmosphere:{};
- const cfg=state.atmosphere={enabled:old.enabled===true,effect:effects.some(e=>e[0]===old.effect)?old.effect:'snow',layer:old.layer==='background'?'background':'full',profiles:{}};
- for(const [id] of effects){const p=old.profiles?.[id]||{},d=defaults[id];cfg.profiles[id]={density:clean(p.density,d[0]),speed:clean(p.speed,d[1]),opacity:clean(p.opacity,d[2])};}
+ const base=state.atmosphere={enabled:old.enabled===true,effect:effects.some(e=>e[0]===old.effect)?old.effect:'snow',layer:old.layer==='background'?'background':'full',profiles:{}};
+ for(const [id] of effects){const p=old.profiles?.[id]||{},d=defaults[id];base.profiles[id]={density:clean(p.density,d[0]),speed:clean(p.speed,d[1]),opacity:clean(p.opacity,d[2])};}
+ let cfg=base;
+ function syncProfile(){const next=studio.atmosphere()||base;if(next===cfg)return;cfg=next;stop();update();}
  let canvas=null,ctx=null,panel=null,frame=0,running=false,observing=false,last=0,width=0,height=0,particles=[],resizePending=false;
  const byId=id=>document.getElementById(id);
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
@@ -689,7 +693,7 @@ const atmosphere=(()=>{
  }
  function settingsBox(){const box=el('div','dw2-lt-module-box'),label=el('label','dw2-lt-switch'),check=el('input');check.type='checkbox';check.id='dw2-lt-atmos-enabled';check.checked=cfg.enabled;check.onchange=()=>setEnabled(check.checked);label.append(check,document.createTextNode(' 启用动态氛围'));box.append(label);return box;}
  function init(){if(cfg.enabled)update();}
- return {init,stop,close,buildPane,settingsBox,setEnabled};
+ return {init,stop,close,buildPane,settingsBox,setEnabled,syncProfile,capture:()=>JSON.parse(JSON.stringify(cfg))};
 })();
 
 
@@ -734,13 +738,14 @@ const journalHeader=(()=>{
   const entity=c?.groupId!==undefined&&c?.groupId!==null&&c.groupId!==''?'group:'+c.groupId:avatar?'character:'+avatar:'';
   return {entity,chat:entity?JSON.stringify([entity,String(id)]):''};
  }catch{return {entity:'',chat:''};}}
- const resolved=(c=context())=>{const p=prefs();return p.chats[c.chat]||p.characters[c.entity]||p.global;};
+ const resolved=(c=context())=>{const p=prefs();return p.chats[c.chat]||p.characters[c.entity]||(groupValid(studio.header()?.id)?studio.header().id:p.global);};
  const design=()=>group().find(d=>d[0]===resolved())||group()[0];
  const copyKey=(level,entity,id)=>JSON.stringify([level,entity,id]);
  function wording(d,c=context(),level='chat'){
   const out={title:d[1],subtitle:d[2],right:d[4]};
   const apply=(l,e)=>Object.assign(out,cfg.copy[copyKey(l,e,d[0])]||{});
   apply('global','');
+  if(level!=='global'&&c.entity&&studio.header()?.id===d[0])Object.assign(out,studio.header().copy||{});
   if(level!=='global'&&c.entity&&prefs().characters[c.entity]===d[0])apply('character',c.entity);
   if(level==='chat'&&c.chat&&prefs().chats[c.chat]===d[0])apply('chat',c.chat);
   if(!out.title)out.title=d[1];return out;
@@ -853,7 +858,120 @@ const journalHeader=(()=>{
  }
  function init(){if(active)return;active=true;document.addEventListener('visibilitychange',tick);try{const c=globalThis.SillyTavern?.getContext?.();bus=c?.eventSource;event=(c?.eventTypes||c?.event_types)?.CHAT_CHANGED;if(event)bus?.on?.(event,tick);}catch{}tick();}
  function stop(){active=false;locEpoch++;cancel();stopSearch();document.removeEventListener('visibilitychange',tick);if(event){try{if(bus?.removeListener)bus.removeListener(event,tick);else bus?.off?.(event,tick);}catch{}}bus=null;event=null;clear();close();}
- return {init,stop,tick,buildPane,close};
+ return {init,stop,tick,buildPane,close,capture:()=>({id:design()[0],copy:wording(design())}),context};
+})();
+
+
+// ============================================================
+// Studio — opt-in, per-theme/role overlays; local image database.
+// Native TT theme bindings are never rewritten.
+// ============================================================
+const studio=(()=>{
+ const VERSION=1,clone=x=>JSON.parse(JSON.stringify(x)),obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
+ const map=()=>Object.create(null),num=(v,lo,hi,d)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
+ const str=(v,n=100)=>typeof v==='string'?Array.from(v.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[\uD800-\uDFFF]/gu,'')).slice(0,n).join(''):'';
+ const hex=(v,d)=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v)?v.toLowerCase():d;
+ const effectIds=['snow','rain','petal','firefly','stars','leaf'],headerIds=['london','spring','cinema','letter','changan','archive','moments-feed','moments-us','moments-living','moments-scene','moments-notes','moments-archive'];
+ const effects=['plain','gradient','marker','line'];
+ const cleanAsset=v=>typeof v==='string'&&/^[a-z0-9-]{8,80}$/i.test(v)?v:'';
+ const defaultText={enabled:false,quote:'#eadfbe',em:'#b7cce8',quoteEffect:'marker',emEffect:'plain',italic:true,glow:0,line:1.85,spacing:.05};
+ const defaultCover={enabled:true,height:230,fade:54,opacity:100,charPos:30,userPos:60,charImage:'',userImage:''};
+ function cleanSettings(x){
+  const o=obj(x),t=obj(o.text),c=obj(o.cover),p=obj(o.copy);return {
+   text:{enabled:t.enabled===true,quote:hex(t.quote,defaultText.quote),em:hex(t.em,defaultText.em),quoteEffect:effects.includes(t.quoteEffect)?t.quoteEffect:'marker',emEffect:effects.includes(t.emEffect)?t.emEffect:'plain',italic:t.italic!==false,glow:num(t.glow,0,12,0),line:num(t.line,1.3,2.5,1.85),spacing:num(t.spacing,0,.16,.05)},
+   cover:{enabled:c.enabled!==false,height:num(c.height,110,360,230),fade:num(c.fade,0,100,54),opacity:num(c.opacity,0,100,100),charPos:num(c.charPos,0,100,30),userPos:num(c.userPos,0,100,60),charImage:cleanAsset(c.charImage),userImage:cleanAsset(c.userImage)},
+   copy:{enabled:p.enabled===true,input:str(p.input,100),thought:str(p.thought,100)},background:cleanAsset(o.background),
+   coverEdited:o.coverEdited===true
+  };
+ }
+ function cleanMaterial(x){const one=v=>({color:hex(v?.color,null),opacity:num(v?.opacity,25,100,null),blur:num(v?.blur,0,36,null)});return x&&typeof x==='object'?{day:one(x.day),night:one(x.night)}:null;}
+ function cleanAtmos(x){if(!x||typeof x!=='object')return null;const profiles={};for(const id of effectIds){const p=x.profiles?.[id];profiles[id]={density:num(p?.density,0,100,30),speed:num(p?.speed,0,100,30),opacity:num(p?.opacity,0,100,50)};}return {enabled:x.enabled===true,effect:effectIds.includes(x.effect)?x.effect:'snow',layer:x.layer==='background'?'background':'full',profiles};}
+ function cleanHeader(x){if(!headerIds.includes(x?.id))return null;const copy={};for(const [k,n] of [['title',18],['subtitle',40],['right',24]])if(typeof x.copy?.[k]==='string')copy[k]=str(x.copy[k],n);return {id:x.id,copy};}
+ const cleanBundle=x=>({glass:cleanMaterial(x?.glass),atmos:cleanAtmos(x?.atmos),header:cleanHeader(x?.header)});
+ function cleanMap(x,fn){const out=map();for(const [k,v] of Object.entries(obj(x)).slice(0,500))if(k.length>0&&k.length<1500)out[k]=fn(v);return out;}
+ const old=obj(state.studio),cfg=state.studio={enabled:old.enabled!==false,settings:cleanMap(old.settings,cleanSettings),roles:cleanMap(old.roles,cleanBundle),presets:[]};
+ function cleanPreset(x){if(!x||typeof x!=='object')return null;const family=str(x.family,500);if(!family)return null;return {name:str(x.name,40).trim()||'未命名氛围',family,bundle:cleanBundle(x.bundle),settings:cleanSettings(x.settings)};}
+ if(Array.isArray(old.presets))cfg.presets=old.presets.slice(0,60).map(cleanPreset).filter(Boolean);
+ let panel=null,scope='global',uiSig='',lastSig='',dbPromise=null,assetEpoch=0,urls=new Map(),pending=new Map(),failed=new Set(),running=false;
+ const root=()=>document.documentElement;
+ const family=()=>appearance.themeKey();
+ const supported=()=>{try{return getComputedStyle(root()).getPropertyValue('--dw2-lj-header-bridge').trim()==='1'&&['london','mufy-moments'].includes(family());}catch{return false;}};
+ const context=()=>journalHeader.context();
+ const key=(f,e)=>JSON.stringify([f,e]);
+ const roleKey=()=>{const f=family(),e=context().entity;return f&&e?key(f,e):'';};
+ const role=()=>cfg.enabled&&supported()?cfg.roles[roleKey()]||null:null;
+ const material=f=>f===family()?role()?.glass||null:null;
+ const atmos=()=>role()?.atmos||null;
+ const header=()=>role()?.header||null;
+ function settingsFor(f,e){return cfg.settings[key(f,e)]||cfg.settings[key(f,'')]||cleanSettings(null);}
+ const settings=()=>settingsFor(family(),context().entity);
+ const target=()=>key(family(),scope==='role'?context().entity:'');
+ function editSettings(fn){if(!cfg.enabled||!supported()||(scope==='role'&&!context().entity))return;const k=target(),base=settingsFor(family(),scope==='role'?context().entity:'');const v=clone(base);fn(v);cfg.settings[k]=cleanSettings(v);save();tick(true);}
+ function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open('dw2-lt-studio-images',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('images'))r.result.createObjectStore('images');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('图片库被占用'));}).catch(e=>{dbPromise=null;throw e;});return dbPromise;}
+ async function assetGet(id){const d=await db();return new Promise((res,rej)=>{const r=d.transaction('images','readonly').objectStore('images').get(id);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+ async function assetPut(id,blob){const d=await db();return new Promise((res,rej)=>{const t=d.transaction('images','readwrite');t.objectStore('images').put(blob,id);t.oncomplete=()=>res();t.onerror=t.onabort=()=>rej(t.error||Error('图片保存失败'));});}
+ async function compress(file){if(!file||!/^image\/(jpeg|png|webp|gif|heic|heif|avif)$/i.test(file.type)||file.size>25*1024*1024)throw Error('请选择 25MB 以内的常见图片');const source=URL.createObjectURL(file);try{const im=new Image();im.src=source;await im.decode();const scale=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));const ctx=canvas.getContext('2d');if(!ctx)throw Error('图片处理不可用');ctx.fillStyle='#121212';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);return await new Promise((res,rej)=>canvas.toBlob(b=>b?res(b):rej(Error('图片压缩失败')),'image/jpeg',.84));}finally{URL.revokeObjectURL(source);}}
+ function desired(){if(!running||!cfg.enabled||!supported())return [];const s=settings();return [s.background,...(family()==='mufy-moments'&&s.coverEdited&&s.cover.enabled?[s.cover.charImage,s.cover.userImage]:[])].filter(Boolean);}
+ function assetUrl(id){return urls.get(id)||'';}
+ function reconcileAssets(){const wanted=new Set(desired());for(const [id,url] of urls)if(!wanted.has(id)){URL.revokeObjectURL(url);urls.delete(id);}for(const id of wanted){if(urls.has(id)||pending.has(id)||failed.has(id))continue;const epoch=assetEpoch;const task=assetGet(id).then(b=>{if(!b){failed.add(id);return;}if(epoch===assetEpoch&&desired().includes(id)){urls.set(id,URL.createObjectURL(b));apply();refreshPreviews();}}).catch(()=>{failed.add(id);}).finally(()=>{pending.delete(id);if(epoch!==assetEpoch&&desired().includes(id))reconcileAssets();});pending.set(id,task);}}
+ const propNames=['bg','cover-char','cover-user','cover-height','cover-fade','cover-opacity','cover-char-pos','cover-user-pos','cover-mask','quote-color','em-color','quote-bg','em-bg','quote-fill','em-fill','quote-decoration','em-decoration','quote-clip','em-clip','glow','line','spacing','italic','input','thought'].map(x=>'--dw2-studio-'+x);
+ const attrNames=['data-dw2-studio-cover','data-dw2-studio-text','data-dw2-studio-copy','data-dw2-studio-bg'];
+ const put=(k,v)=>{const name='--dw2-studio-'+k,style=root().style;if(v===null||v===''){if(style.getPropertyValue(name))style.removeProperty(name);}else if(style.getPropertyValue(name)!==String(v))style.setProperty(name,String(v));};
+ const attr=(k,v)=>{const name='data-dw2-studio-'+k;if(v===null){if(root().hasAttribute(name))root().removeAttribute(name);}else if(root().getAttribute(name)!==v)root().setAttribute(name,v);};
+ const quote=v=>JSON.stringify(v),url=v=>v?'url('+JSON.stringify(v)+')':'';
+ function clear(){for(const k of attrNames)root().removeAttribute(k);for(const k of propNames)if(root().style.getPropertyValue(k))root().style.removeProperty(k);}
+ function paintEffect(kind,color){const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)).join(',');return {bg:kind==='gradient'?'linear-gradient(180deg,#fff,'+color+')':kind==='marker'?'linear-gradient(90deg,rgba('+rgb+',.13),rgba('+rgb+',.28),rgba('+rgb+',.12)) 0 90% / 100% 40% no-repeat':'none',fill:kind==='gradient'?'transparent':color,decoration:kind==='line'?'underline':'none'};}
+ function apply(){if(!running||!cfg.enabled||!supported()){clear();return;}
+  const s=settings(),t=s.text,c=s.cover,p=s.copy;
+  attr('text',t.enabled?'1':null);if(t.enabled){for(const [k,color,effect] of [['quote',t.quote,t.quoteEffect],['em',t.em,t.emEffect]]){const e=paintEffect(effect,color);put(k+'-color',color);put(k+'-bg',e.bg);put(k+'-fill',e.fill);put(k+'-decoration',e.decoration);put(k+'-clip',effect==='gradient'?'text':'border-box');}put('glow',t.glow+'px');put('line',t.line);put('spacing',t.spacing+'em');put('italic',t.italic?'italic':'normal');}
+  attr('copy',p.enabled?'1':null);if(p.enabled){put('input',quote(p.input));put('thought',quote(p.thought));}
+  attr('cover',family()==='mufy-moments'&&s.coverEdited?(c.enabled?'on':'off'):null);
+  if(family()==='mufy-moments'&&s.coverEdited){put('cover-height',(c.enabled?c.height:68)+'px');put('cover-fade',(c.enabled?c.fade:0)+'px');put('cover-opacity',c.opacity/100);put('cover-char-pos','center '+c.charPos+'%');put('cover-user-pos','center '+c.userPos+'%');put('cover-char',url(assetUrl(c.charImage)));put('cover-user',url(assetUrl(c.userImage)));const f=c.fade;put('cover-mask',f===54?'': 'linear-gradient(to bottom, transparent 0%, #000 '+Math.min(49,Math.round(f*.82))+'%, #000 '+Math.max(51,100-Math.round(f*.56))+'%, transparent 100%)');}
+  const bg=assetUrl(s.background);attr('bg',bg?'1':null);put('bg',url(bg));
+ }
+ function capture(){return cleanBundle({glass:appearance.capture(),atmos:atmosphere.capture(),header:journalHeader.capture()});}
+ function sync(){atmosphere.syncProfile();appearance.tick();journalHeader.tick();}
+ function saveRole(){const k=roleKey();if(!k||!supported()||!cfg.enabled)return;cfg.roles[k]=capture();cfg.settings[k]=clone(settings());save();sync();tick(true);notify('已保存当前角色外观档案','success');}
+ function clearRole(){const k=roleKey();if(!k)return;delete cfg.roles[k];save();sync();tick(true);}
+ function savePreset(name){if(!supported()||!cfg.enabled||cfg.presets.length>=60)return false;const p=cleanPreset({name,family:family(),bundle:capture(),settings:settings()});if(!p)return false;cfg.presets.push(p);save();tick(true);return true;}
+ function applyPreset(i){const p=cfg.presets[i],k=roleKey();if(!p||p.family!==family()||!supported()||!cfg.enabled)return;
+  if(!k){notify('请进入角色聊天后应用氛围收藏','warning');return;}
+  cfg.roles[k]=cleanBundle(p.bundle);cfg.settings[k]=cleanSettings(p.settings);save();sync();tick(true);notify('已应用到当前角色','success');
+ }
+ function portable(p){const v=cleanPreset(p);if(!v)return null;v.settings.background='';v.settings.cover.charImage='';v.settings.cover.userImage='';return v;}
+ function download(){const data={format:'dw2-studio-atmospheres',version:VERSION,presets:cfg.presets.map(portable).filter(Boolean)},a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=u;a.download='DW2-Atmospheres.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+ async function importFile(file){if(!file||file.size>1024*1024)throw Error('预设文件过大');const d=JSON.parse(await file.text());if(d?.format!=='dw2-studio-atmospheres'||d.version!==VERSION||!Array.isArray(d.presets))throw Error('不是有效的 DW2 氛围收藏');const p=d.presets.slice(0,60-cfg.presets.length).map(portable).filter(Boolean);if(!p.length)throw Error('没有可导入的预设，或收藏已满');cfg.presets.push(...p);save();tick(true);notify('已导入 '+p.length+' 套氛围','success');}
+ async function upload(file,kind){if(!file||!supported()||!cfg.enabled)return;const k=target(),f=family(),e=scope==='role'?context().entity:'';if(scope==='role'&&!e)return;
+  try{const blob=await compress(file),id=globalThis.crypto?.randomUUID?.()||('img-'+Date.now()+'-'+Math.random().toString(36).slice(2));await assetPut(id,blob);const s=clone(settingsFor(f,e));if(kind==='background')s.background=id;else{s.cover[kind]=id;s.coverEdited=true;}cfg.settings[k]=cleanSettings(s);save();tick(true);notify('图片已保存在本机','success');}catch(err){notify(String(err?.message||'图片保存失败'),'warning');}
+ }
+ const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
+ function btn(label,fn){const b=el('button','',label);b.type='button';b.onclick=fn;return b;}
+ function field(label,kind,value,change,opts={}){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el(kind==='select'?'select':'input');row.append(head,input);input.setAttribute('aria-label',label);if(kind==='select'){for(const [v,t] of opts.options){const o=el('option','',t);o.value=v;input.append(o);}input.value=value;input.onchange=()=>change(input.value);}else{input.type=kind;if(kind==='checkbox'){input.checked=!!value;input.onchange=()=>change(input.checked);}else{input.value=String(value);if(kind==='range'){input.min=opts.min;input.max=opts.max;input.step=opts.step||1;const out=el('small','',String(value)+(opts.unit||''));head.append(out);input.oninput=()=>{out.textContent=input.value+(opts.unit||'');change(Number(input.value));};}else if(kind==='color'){input.oninput=()=>change(input.value);}else{input.maxLength=200;input.onchange=()=>change(input.value);}}}return row;}
+ function fileControl(label,kind,clear){const row=el('div','dw2-lt-studio-image'),im=el('div','dw2-lt-studio-thumb',label);im.dataset.assetKind=kind;const actions=el('div','dw2-lt-studio-actions'),file=el('input');file.type='file';file.accept='image/*';file.hidden=true;file.onchange=()=>{const f=file.files?.[0];file.value='';void upload(f,kind);};actions.append(btn('上传图片',()=>file.click()),btn('恢复原图',clear));row.append(im,actions,file);return row;}
+ function refreshPreviews(){if(!panel)return;const s=settingsFor(family(),scope==='role'?context().entity:'');for(const n of panel.querySelectorAll('[data-asset-kind]')){const id=n.dataset.assetKind==='background'?s.background:s.cover[n.dataset.assetKind];n.style.backgroundImage=url(assetUrl(id))||'none';}}
+ function section(title,fill){const d=el('details','dw2-lt-studio-section');d.dataset.studioSection=title;d.append(el('summary','',title));const body=el('div','dw2-lt-studio-content');fill(body);d.append(body);return d;}
+ function render(force=false){if(!panel)return;const f=family(),c=context(),sig=JSON.stringify([f,c.entity,scope,supported(),cfg.enabled,!!cfg.roles[roleKey()],cfg.presets.length]);if(!force&&sig===uiSig)return;uiSig=sig;
+  const opened=new Set(Array.from(panel.querySelectorAll('details[open]')).map(n=>n.dataset.studioSection));const scroll=panel.closest('.dw2-lt-appearance-scroll'),top=scroll?.scrollTop||0;panel.replaceChildren();
+  const master=field('启用外观工作室','checkbox',cfg.enabled,v=>{cfg.enabled=v;save();sync();tick(true);render(true);});panel.append(master);
+  const subtitle=el('small','',!supported()?'请选择 London 或朋友圈联动主题。':(f==='london'?'London':'Moments')+' · '+(scope==='role'?'当前角色':'全局')+' · '+(cfg.roles[roleKey()]?'已绑定外观档案':'未绑定档案'));panel.append(subtitle);
+  const scopes=el('div','dw2-lt-studio-actions');for(const [id,label] of [['global','全局'],['role','当前角色']]){const b=btn(label,()=>{scope=id;render(true);});b.disabled=id==='role'&&!c.entity;b.setAttribute('aria-pressed',String(scope===id));scopes.append(b);}if(!c.entity)scope='global';panel.append(scopes);
+  if(!supported()||!cfg.enabled)return;const s=settingsFor(f,scope==='role'?c.entity:'');
+  const update=(part,k,v)=>editSettings(x=>{x[part][k]=v;if(part==='cover')x.coverEdited=true;});
+  panel.append(section('01 · 角色外观档案',b=>{b.append(el('small','','保存当前主题的日夜材质、氛围、刊头和工作室设置。原生主题由 TT 角色绑定决定。'));const a=el('div','dw2-lt-studio-actions'),saveBtn=btn('保存当前角色档案',saveRole),clearBtn=btn('解除档案',clearRole);saveBtn.disabled=!c.entity;clearBtn.disabled=!cfg.roles[roleKey()];a.append(saveBtn,clearBtn);b.append(a,fileControl('专属背景','background',()=>{editSettings(x=>x.background='');render(true);}),el('small','','背景图片随上方所选全局 / 角色范围保存。'));}));
+  if(f==='mufy-moments')panel.append(section('02 · 朋友圈封面工作室',b=>{const images=el('div','dw2-lt-studio-two');images.append(fileControl('CHAR 封面','charImage',()=>{update('cover','charImage','');render(true);}),fileControl('USER 封面','userImage',()=>{update('cover','userImage','');render(true);}));b.append(images,field('显示朋友圈封面','checkbox',s.cover.enabled,v=>update('cover','enabled',v)));for(const [k,l,lo,hi,u] of [['height','封面高度',110,360,'px'],['fade','渐隐范围',0,100,'px'],['opacity','透明度',0,100,'%'],['charPos','CHAR 图片位置',0,100,'%'],['userPos','USER 图片位置',0,100,'%']])b.append(field(l,'range',s.cover[k],v=>update('cover',k,v),{min:lo,max:hi,unit:u}));b.append(btn('恢复原版封面参数',()=>{editSettings(x=>{x.cover=clone(defaultCover);x.coverEdited=false;});render(true);}));}));
+  panel.append(section('03 · 正文美学',b=>{const preview=el('div','dw2-lt-studio-preview');preview.append(el('p','','窗外的雨还没有停。'),el('q','','过来，坐我身边。'),el('em','','他的声音很轻。'));b.append(preview,field('启用正文美化','checkbox',s.text.enabled,v=>{update('text','enabled',v);refreshSample();}));const opts={options:[['plain','纯文字'],['gradient','渐变'],['marker','荧光笔'],['line','下划线']]};for(const [k,l,e] of [['quote','对白','quoteEffect'],['em','星号文字','emEffect']]){b.append(field(l+'色彩','color',s.text[k],v=>{update('text',k,v);refreshSample();}),field(l+'装饰','select',s.text[e],v=>{update('text',e,v);refreshSample();},opts));}b.append(field('星号文字斜体','checkbox',s.text.italic,v=>{update('text','italic',v);refreshSample();}));for(const [k,l,lo,hi,step] of [['glow','微光',0,12,1],['line','行距',1.3,2.5,.05],['spacing','字距',0,.16,.01]])b.append(field(l,'range',s.text[k],v=>{update('text',k,v);refreshSample();},{min:lo,max:hi,step}));b.append(btn('恢复原版正文',()=>{editSettings(x=>x.text=clone(defaultText));render(true);}));b.append(el('small','','仅处理直接正文段落、对白与斜体，复杂嵌套组件不主动改样式。'));}));
+  panel.append(section('04 · 氛围收藏',b=>{const name=el('input');name.type='text';name.placeholder='收藏名称';name.maxLength=40;const a=el('div','dw2-lt-studio-actions');a.append(name,btn('收藏当前搭配',()=>{if(savePreset(name.value)){render(true);notify('已收藏当前搭配','success');}else notify('收藏已满或当前主题不可用','warning');}));b.append(a);const list=el('div','dw2-lt-studio-list');cfg.presets.forEach((p,i)=>{if(p.family!==f)return;const row=el('div','dw2-lt-studio-preset');row.append(el('span','',p.name),btn('应用',()=>{applyPreset(i);render(true);}),btn('删除',()=>{cfg.presets.splice(i,1);save();render(true);}));list.append(row);});b.append(list);const file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.onchange=()=>{const f=file.files?.[0];file.value='';if(f)void importFile(f).then(()=>render(true)).catch(e=>notify(e.message,'warning'));};const x=el('div','dw2-lt-studio-actions');x.append(btn('导入收藏',()=>file.click()),btn('导出收藏',download));b.append(x,file,el('small','','导出不含私有图片；应用到当前角色，原有全局配置不变。'));}));
+  panel.append(section('05 · 私人文案',b=>{b.append(field('启用私人文案','checkbox',s.copy.enabled,v=>update('copy','enabled',v)),field('输入框提示语','text',s.copy.input,v=>update('copy','input',v)),field('思维链标题','text',s.copy.thought,v=>update('copy','thought',v)),btn('恢复原版文案',()=>{editSettings(x=>x.copy={enabled:false,input:'',thought:''});render(true);}));b.append(el('small','','保留主题原本字体与排版。留空可隐藏该句。'));}));
+  panel.append(btn('恢复此范围的工作室设置',()=>{if(!window.confirm('清除此范围的封面、正文、背景和文案设置？不会删除外观档案或收藏。'))return;delete cfg.settings[target()];save();tick(true);render(true);}));
+  for(const d of panel.querySelectorAll('details'))d.open=opened.has(d.dataset.studioSection);if(scroll)scroll.scrollTop=top;refreshSample();refreshPreviews();
+ }
+ function refreshSample(){const p=panel?.querySelector('.dw2-lt-studio-preview');if(!p)return;const t=settingsFor(family(),scope==='role'?context().entity:'').text;p.style.lineHeight=String(t.line);p.style.letterSpacing=t.spacing+'em';for(const [tag,color,effect] of [['q',t.quote,t.quoteEffect],['em',t.em,t.emEffect]]){const n=p.querySelector(tag),e=paintEffect(effect,color);n.style.color=e.fill;n.style.background=e.bg;n.style.webkitBackgroundClip=effect==='gradient'?'text':'border-box';n.style.webkitTextFillColor=e.fill;n.style.textDecoration=e.decoration;n.style.textShadow=t.glow?'0 0 '+t.glow+'px '+color:'none';if(tag==='em')n.style.fontStyle=t.italic?'italic':'normal';}}
+ function tick(force=false){if(!running)return;const c=context(),sig=JSON.stringify([family(),c.entity,supported(),cfg.enabled]);if(sig!==lastSig){lastSig=sig;failed.clear();sync();render(true);}reconcileAssets();apply();if(force)refreshPreviews();}
+ function buildPane(){close();panel=el('section','dw2-lt-studio-pane');scope='global';uiSig='';render(true);return panel;}
+ function close(){panel?.remove();panel=null;uiSig='';}
+ function init(){running=true;tick(true);}
+ function stop(){running=false;assetEpoch++;for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();failed.clear();clear();close();}
+ return {init,stop,tick,close,buildPane,material,atmosphere:atmos,header,cleanSettings,cleanBundle,portable};
 })();
 
 const cssEscape=s=>window.CSS?.escape?CSS.escape(s):s.replace(/[^a-zA-Z0-9_-]/g,c=>'\\'+c);
@@ -1350,7 +1468,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.7';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · v0.9.0';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
@@ -1462,15 +1580,15 @@ function setFloorEnabled(yes){
 }
 function mount(){
  mountSettings();mountMagicMenu();
- background.init();appearance.init();atmosphere.init();journalHeader.init();
+ background.init();appearance.init();atmosphere.init();journalHeader.init();studio.init();
  if(state.floorEnabled)bindAutoFloorEvents();
  if(state.floatEnabled)startFloat();
  // Small menu/settings check: unlike the floating collector it does not scan chat DOM.
- if(!uiSyncTimer)uiSyncTimer=setInterval(()=>{mountSettings();mountMagicMenu();appearance.tick();journalHeader.tick()},3000);
+ if(!uiSyncTimer)uiSyncTimer=setInterval(()=>{mountSettings();mountMagicMenu();studio.tick();appearance.tick();journalHeader.tick()},3000);
 }
 function unmount(){
  if(uiSyncTimer)clearInterval(uiSyncTimer);uiSyncTimer=0;
- stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();appearance.stop();appearance.close();atmosphere.stop();journalHeader.stop();
+ stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();appearance.stop();appearance.close();atmosphere.stop();journalHeader.stop();studio.stop();
  document.getElementById('dw2-lt-atmos-magic-entry')?.remove();
  document.getElementById('dw2-lt-theme-magic-entry')?.remove();
  document.getElementById('dw2-lt-magic-entry')?.remove();

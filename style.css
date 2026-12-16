@@ -923,3 +923,66 @@
   top:3px!important;height:26px!important;
  }
 }
+
+
+/* v0.9.0 — one Studio tab, fixed outer shell and existing internal scroller. */
+#dw2-lt-theme-panel .dw2-lt-appearance-tabs{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+#dw2-lt-theme-panel .dw2-lt-studio-pane{display:flex;flex-direction:column;gap:9px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-pane small{font-size:11px;opacity:.72;overflow-wrap:anywhere}
+#dw2-lt-theme-panel .dw2-lt-studio-section{border:1px solid color-mix(in srgb,currentColor 15%,transparent);border-radius:8px;padding:8px 10px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-section>summary{cursor:pointer;font-size:12px;line-height:1.7}
+#dw2-lt-theme-panel .dw2-lt-studio-content{display:flex;flex-direction:column;gap:9px;min-width:0;padding-top:9px}
+#dw2-lt-theme-panel .dw2-lt-studio-pane button{border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;background:transparent!important;border-radius:6px!important;min-height:32px!important;padding:5px 7px!important;font-size:11px!important;overflow-wrap:anywhere}
+#dw2-lt-theme-panel .dw2-lt-studio-pane button[aria-pressed=true]{background:color-mix(in srgb,currentColor 12%,transparent)!important;border-color:color-mix(in srgb,currentColor 40%,transparent)!important}
+#dw2-lt-theme-panel .dw2-lt-studio-pane button:disabled{opacity:.4!important}
+#dw2-lt-theme-panel .dw2-lt-studio-actions,#dw2-lt-theme-panel .dw2-lt-studio-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-field{display:grid;gap:4px;min-width:0;font-size:11px}
+#dw2-lt-theme-panel .dw2-lt-studio-field>span{display:flex;align-items:center;justify-content:space-between}
+#dw2-lt-theme-panel .dw2-lt-studio-field:has(input[type=checkbox]){display:flex;align-items:center;justify-content:space-between}
+#dw2-lt-theme-panel .dw2-lt-studio-pane input:not([type=checkbox]):not([type=file]),#dw2-lt-theme-panel .dw2-lt-studio-pane select{box-sizing:border-box!important;width:100%!important;min-width:0!important;margin:0!important;color:inherit!important;background:color-mix(in srgb,currentColor 5%,transparent)!important;border:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;border-radius:5px!important;padding:5px 7px!important;min-height:31px!important;font-size:16px!important}
+#dw2-lt-theme-panel .dw2-lt-studio-pane input[type=range]{height:24px!important;min-height:24px!important;border:0!important;padding:0!important;accent-color:currentColor}
+#dw2-lt-theme-panel .dw2-lt-studio-thumb{aspect-ratio:16/9;display:grid;place-items:end start;background:color-mix(in srgb,currentColor 8%,transparent) center/cover no-repeat;border-radius:6px;padding:6px;box-sizing:border-box;font-size:10px;color:#eee;text-shadow:0 1px 4px #000;margin-bottom:5px}
+#dw2-lt-theme-panel .dw2-lt-studio-image{min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;margin:4px 0}
+#dw2-lt-theme-panel .dw2-lt-studio-preview{padding:12px;border-radius:7px;background:color-mix(in srgb,currentColor 5%,transparent);display:grid;gap:8px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-preview q,#dw2-lt-theme-panel .dw2-lt-studio-preview em{display:block;width:fit-content;max-width:100%;overflow-wrap:anywhere}
+
+/* Opt-in runtime overrides. No rewrite of message HTML, no regex over stored chats. */
+html[data-dw2-studio-bg="1"] body :is(#bg1,#bg2){background-image:var(--dw2-studio-bg)!important}
+html[data-dw2-studio-cover] body #chat .mes{
+ --cover-h:var(--dw2-studio-cover-height);
+ --cover-fade-bleed:var(--dw2-studio-cover-fade);
+ --cover-pos-char:var(--dw2-studio-cover-char-pos);
+ --cover-pos-user:var(--dw2-studio-cover-user-pos);
+ --current-cover:var(--dw2-studio-cover-char,var(--cover-char));
+}
+html[data-dw2-studio-cover] body #chat .mes[is_user="true"]{--current-cover:var(--dw2-studio-cover-user,var(--cover-user))}
+html[data-dw2-studio-cover="on"] body #chat .mes::before{
+ opacity:var(--dw2-studio-cover-opacity)!important;
+ -webkit-mask-image:var(--dw2-studio-cover-mask,var(--cover-fade-mask))!important;
+ mask-image:var(--dw2-studio-cover-mask,var(--cover-fade-mask))!important;
+}
+html[data-dw2-studio-cover="off"] body #chat .mes::before{display:none!important}
+html[data-dw2-studio-copy="1"] body #sheld #send_form:has(#send_textarea:placeholder-shown) #nonQRFormItems::before{content:var(--dw2-studio-input)!important}
+html[data-dw2-studio-copy="1"] body #chat .mes .mes_reasoning_header_title::before{content:var(--dw2-studio-thought)!important}
+/* Only standard Markdown direct children; deliberately exclude embedded custom HTML containers. */
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>p:not(:has(details,section,div,table,iframe,style,[class],[id])){
+ line-height:var(--dw2-studio-line)!important;letter-spacing:var(--dw2-studio-spacing)!important;
+}
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(p,blockquote):not(:has(details,section,div,table,iframe,style,[class],[id]))>q:not([class],[id]),
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>blockquote:not(:has(details,section,div,table,iframe,style,[class],[id])),
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>q:not([class],[id]){
+ color:var(--dw2-studio-quote-color)!important;background:var(--dw2-studio-quote-bg)!important;
+ -webkit-background-clip:var(--dw2-studio-quote-clip,text)!important;background-clip:var(--dw2-studio-quote-clip,text)!important;
+ -webkit-text-fill-color:var(--dw2-studio-quote-fill)!important;text-decoration:var(--dw2-studio-quote-decoration)!important;
+ text-decoration-color:var(--dw2-studio-quote-color)!important;text-underline-offset:.18em;
+ text-shadow:0 0 var(--dw2-studio-glow) color-mix(in srgb,var(--dw2-studio-quote-color) 55%,transparent)!important;
+}
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(p,blockquote):not(:has(details,section,div,table,iframe,style,[class],[id]))>:is(em,i):not([class],[id]),
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(em,i):not([class],[id]){
+ color:var(--dw2-studio-em-color)!important;background:var(--dw2-studio-em-bg)!important;
+ -webkit-background-clip:var(--dw2-studio-em-clip,text)!important;background-clip:var(--dw2-studio-em-clip,text)!important;
+ -webkit-text-fill-color:var(--dw2-studio-em-fill)!important;text-decoration:var(--dw2-studio-em-decoration)!important;
+ text-decoration-color:var(--dw2-studio-em-color)!important;text-underline-offset:.18em;font-style:var(--dw2-studio-italic)!important;
+ text-shadow:0 0 var(--dw2-studio-glow) color-mix(in srgb,var(--dw2-studio-em-color) 55%,transparent)!important;
+}
