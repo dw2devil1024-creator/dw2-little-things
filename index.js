@@ -873,6 +873,22 @@ const studio=(()=>{
  const hex=(v,d)=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v)?v.toLowerCase():d;
  const effectIds=['snow','rain','petal','firefly','stars','leaf'],headerIds=['london','spring','cinema','letter','changan','archive','moments-feed','moments-us','moments-living','moments-scene','moments-notes','moments-archive'];
  const effects=['plain','gradient','marker','line'];
+ // Curated readable two-stop palettes for the dark chat backgrounds.
+ const gradientPalettes=[
+  ['月白香槟','#fffdf5','#e5c99f'],
+  ['白桃薄雾','#fff7fa','#e8b5c8'],
+  ['春山玉青','#f1faf8','#a6cfca'],
+  ['冰川雾蓝','#f5faff','#a9c6e7'],
+  ['暮雪紫藤','#faf7ff','#c5b3e0'],
+  ['奶油杏茶','#fff8ed','#e7bc9f'],
+  ['月下银灰','#f8fafc','#b6c2ce'],
+  ['烟雨灰青','#ffffff','#799696'],
+  ['浅绯玫瑰','#ffeef3','#cf91a7'],
+  ['雾紫月光','#f2efff','#aaa0cf'],
+  ['薄荷晨露','#f4fff6','#abd4b6'],
+  ['琥珀旧信','#fff5d9','#d8ad7f']
+ ];
+ function chooseGradient(t,k,index){const p=gradientPalettes[index];if(!p||!['quote','em'].includes(k))return false;t[k+'Start']=p[1];t[k]=p[2];t[k+'Effect']='gradient';return true;}
  const cleanAsset=v=>typeof v==='string'&&/^[a-z0-9-]{8,80}$/i.test(v)?v:'';
  const defaultText={enabled:false,quote:'#eadfbe',em:'#b7cce8',quoteStart:'#ffffff',emStart:'#ffffff',quoteDirection:'vertical',emDirection:'vertical',quoteAccent:'none',emAccent:'none',quoteEffect:'marker',emEffect:'plain',italic:true,glow:0,line:1.85,spacing:.05,bodyWeight:null,quoteWeight:null,emWeight:null};
  const nativeText=f=>f==='london'?{...defaultText,quote:'#fafad2',em:'#799696',quoteEffect:'gradient',emEffect:'gradient',italic:false,line:2.2,spacing:.03}:clone(defaultText);
@@ -1007,6 +1023,14 @@ const studio=(()=>{
  const linkBox=el('details','dw2-lt-studio-link'),input=el('input');linkBox.append(el('summary','','图床链接'));input.type='url';input.placeholder='https://…';input.value=v.link;input.maxLength=4096;input.setAttribute('aria-label',label+'图床链接');
  const apply=()=>{const link=cleanLink(input.value);if(!link){notify('请输入有效的 HTTPS 图片直链','warning');return;}replaceImage(kind,link);};input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply();}};linkBox.append(input,btn('应用链接',apply),el('small','','外链由浏览器直接加载，可能受图床访问限制。'));linkBox.open=!!v.link;row.append(im,actions,file,linkBox);return row;}
  function refreshPreviews(){if(!panel)return;const s=settingsFor(family(),scope==='role'?context().entity:'');for(const n of panel.querySelectorAll('[data-asset-kind]')){const kind=n.dataset.assetKind,src=imageUrl(s,kind);let bg=url(src);if(!bg&&kind!=='background'){try{bg=getComputedStyle(root()).getPropertyValue(kind==='charImage'?'--cover-char':'--cover-user').trim();}catch{}}n.style.backgroundImage=bg||'none';}}
+ function gradientPicker(k,t){
+  const d=el('details','dw2-lt-studio-gradients');d.dataset.studioSection='gradients-'+k;
+  d.append(el('summary','','精选渐变 · 12 款'));
+  const grid=el('div','dw2-lt-studio-gradient-grid');
+  gradientPalettes.forEach((p,i)=>{const b=btn(p[0],()=>{editSettings(x=>chooseGradient(x.text,k,i));render(true);});b.dataset.gradientPart=k;b.dataset.gradientIndex=String(i);b.title=p[1]+' → '+p[2];b.setAttribute('aria-label',p[0]+' '+p[1]+' 至 '+p[2]);const swatch=el('span','dw2-lt-studio-gradient-swatch');swatch.style.background='linear-gradient(90deg,'+p[1]+','+p[2]+')';swatch.setAttribute('aria-hidden','true');b.prepend(swatch);grid.append(b);});
+  d.append(grid);return d;
+ }
+ function refreshGradientSelection(t){if(!panel)return;for(const b of panel.querySelectorAll('[data-gradient-part]')){const k=b.dataset.gradientPart,p=gradientPalettes[Number(b.dataset.gradientIndex)];b.setAttribute('aria-pressed',String(!!p&&t[k+'Effect']==='gradient'&&t[k+'Start']===p[1]&&t[k]===p[2]));}}
  function section(title,fill){const d=el('details','dw2-lt-studio-section');d.dataset.studioSection=title;d.append(el('summary','',title));const body=el('div','dw2-lt-studio-content');fill(body);d.append(body);return d;}
  function render(force=false){if(!panel)return;const f=family(),c=context(),sig=JSON.stringify([f,c.entity,scope,supported(),cfg.enabled,!!cfg.roles[roleKey()],cfg.presets.length]);if(!force&&sig===uiSig)return;uiSig=sig;
   const opened=new Set(Array.from(panel.querySelectorAll('details[open]')).map(n=>n.dataset.studioSection));const scroll=panel.closest('.dw2-lt-appearance-scroll'),top=scroll?.scrollTop||0;panel.replaceChildren();
@@ -1017,7 +1041,7 @@ const studio=(()=>{
   const update=(part,k,v)=>editSettings(x=>{x[part][k]=v;if(part==='cover')x.coverEdited=true;});
   panel.append(section('01 · 角色外观档案',b=>{b.append(el('small','','保存当前主题的日夜材质、氛围、刊头和工作室设置。原生主题由 TT 角色绑定决定。'));const a=el('div','dw2-lt-studio-actions'),saveBtn=btn('保存当前角色档案',saveRole),clearBtn=btn('解除档案',clearRole);saveBtn.disabled=!c.entity;clearBtn.disabled=!cfg.roles[roleKey()];a.append(saveBtn,clearBtn);b.append(a,fileControl('专属背景','background'),el('small','','背景图片随上方所选全局 / 角色范围保存。'));}));
   if(f==='mufy-moments')panel.append(section('02 · 朋友圈封面工作室',b=>{const images=el('div','dw2-lt-studio-two');images.append(fileControl('CHAR 封面','charImage'),fileControl('USER 封面','userImage'));b.append(images,field('显示朋友圈封面','checkbox',s.cover.enabled,v=>update('cover','enabled',v)));for(const [k,l,lo,hi,u] of [['height','封面高度',110,360,'px'],['fade','渐隐范围',0,100,'px'],['opacity','透明度',0,100,'%'],['charPos','CHAR 图片位置',0,100,'%'],['userPos','USER 图片位置',0,100,'%']])b.append(field(l,'range',s.cover[k],v=>update('cover',k,v),{min:lo,max:hi,unit:u}));b.append(btn('一键恢复数值（保留图片）',()=>{editSettings(resetCoverValues);render(true);}));}));
-  panel.append(section('03 · 正文美学',b=>{const preview=el('div','dw2-lt-studio-preview');preview.append(el('p','','窗外的雨还没有停。'),el('q','','过来，坐我身边。'),el('em','','他的声音很轻。'));b.append(el('small','',(f==='london'?'London':'Moments')+' · '+(scope==='role'?'当前角色独立正文':'全局默认正文')),preview,field('启用正文美化','checkbox',s.text.enabled,v=>{update('text','enabled',v);refreshSample();}));const opts={options:[['plain','纯文字'],['gradient','渐变'],['marker','荧光笔'],['line','下划线']]};for(const [k,l,e] of [['quote','对白','quoteEffect'],['em','心理 / 星号文字','emEffect']]){const group=el('div','dw2-lt-studio-typegroup');group.append(el('strong','',l),field('文字效果','select',s.text[e],v=>{update('text',e,v);render(true);},opts));const colors=el('div','dw2-lt-studio-two');if(s.text[e]==='gradient')colors.append(field('起始色','color',s.text[k+'Start'],v=>{update('text',k+'Start',v);refreshSample();}));colors.append(field(s.text[e]==='gradient'?'结束色':'文字色','color',s.text[k],v=>{update('text',k,v);refreshSample();}));group.append(colors);if(s.text[e]==='gradient')group.append(field('渐变方向','select',s.text[k+'Direction'],v=>{update('text',k+'Direction',v);refreshSample();},{options:[['vertical','自上至下'],['horizontal','从左至右'],['diagonal','斜向渐变']]}),field('叠加装饰','select',s.text[k+'Accent'],v=>{update('text',k+'Accent',v);refreshSample();},{options:[['none','无'],['marker','荧光笔'],['line','下划线'],['both','荧光笔 + 下划线']]}));b.append(group);}b.append(field('星号文字斜体','checkbox',s.text.italic,v=>{update('text','italic',v);refreshSample();}));
+  panel.append(section('03 · 正文美学',b=>{const preview=el('div','dw2-lt-studio-preview');preview.append(el('p','','窗外的雨还没有停。'),el('q','','过来，坐我身边。'),el('em','','他的声音很轻。'));b.append(el('small','',(f==='london'?'London':'Moments')+' · '+(scope==='role'?'当前角色独立正文':'全局默认正文')),preview,field('启用正文美化','checkbox',s.text.enabled,v=>{update('text','enabled',v);refreshSample();}));const opts={options:[['plain','纯文字'],['gradient','渐变'],['marker','荧光笔'],['line','下划线']]};for(const [k,l,e] of [['quote','对白','quoteEffect'],['em','心理 / 星号文字','emEffect']]){const group=el('div','dw2-lt-studio-typegroup');group.append(el('strong','',l),field('文字效果','select',s.text[e],v=>{update('text',e,v);render(true);},opts));const colors=el('div','dw2-lt-studio-two');if(s.text[e]==='gradient')colors.append(field('起始色','color',s.text[k+'Start'],v=>{update('text',k+'Start',v);refreshSample();}));colors.append(field(s.text[e]==='gradient'?'结束色':'文字色','color',s.text[k],v=>{update('text',k,v);refreshSample();}));group.append(colors,gradientPicker(k,s.text));if(s.text[e]==='gradient')group.append(field('渐变方向','select',s.text[k+'Direction'],v=>{update('text',k+'Direction',v);refreshSample();},{options:[['vertical','自上至下'],['horizontal','从左至右'],['diagonal','斜向渐变']]}),field('叠加装饰','select',s.text[k+'Accent'],v=>{update('text',k+'Accent',v);refreshSample();},{options:[['none','无'],['marker','荧光笔'],['line','下划线'],['both','荧光笔 + 下划线']]}));b.append(group);}b.append(field('星号文字斜体','checkbox',s.text.italic,v=>{update('text','italic',v);refreshSample();}));
  const weights=el('div','dw2-lt-studio-typegroup');weights.append(el('strong','','文字粗细'));
  for(const [k,label] of [['bodyWeight','普通叙述'],['quoteWeight','对白'],['emWeight','心理 / 星号文字']]){
   const row=field(label,'range',s.text[k]??nativeWeight(f,k),v=>{update('text',k,v);refreshSample();},{min:100,max:900,step:100});
@@ -1031,7 +1055,7 @@ const studio=(()=>{
   panel.append(btn('恢复此范围的工作室设置',()=>{if(!window.confirm('清除此范围的封面、正文、背景和文案设置？不会删除外观档案或收藏。'))return;const k=target(),old=cfg.settings[k];for(const kind of ['background','charImage','userImage'])revision(k,kind);delete cfg.settings[k];save();for(const id of assetIds(old))void cleanup(id);tick(true);render(true);}));
   for(const d of panel.querySelectorAll('details'))d.open=opened.has(d.dataset.studioSection);if(scroll)scroll.scrollTop=top;refreshSample();refreshPreviews();
  }
- function refreshSample(){const p=panel?.querySelector('.dw2-lt-studio-preview');if(!p)return;const t=settingsFor(family(),scope==='role'?context().entity:'').text;const f=family();p.style.lineHeight=String(t.line);p.style.letterSpacing=t.spacing+'em';p.style.fontFamily='"Noto Serif SC","Songti SC",serif';p.style.fontWeight=String(t.bodyWeight??nativeWeight(f,'bodyWeight'));for(const [tag,color,effect] of [['q',t.quote,t.quoteEffect],['em',t.em,t.emEffect]]){const n=p.querySelector(tag),k=tag==='q'?'quote':'em',e=paintEffect(effect,color,t[k+'Start'],t[k+'Direction'],t[k+'Accent']);n.style.color=color;n.style.background=e.bg;n.style.webkitBackgroundClip=e.clip;n.style.backgroundClip=e.clip;n.style.webkitTextFillColor=e.fill;n.style.textDecoration=e.decoration;n.style.textDecorationColor=color;n.style.fontWeight=String(t[k+'Weight']??nativeWeight(f,k+'Weight'));n.style.textShadow=t.glow?'0 0 '+t.glow+'px '+color:'none';if(tag==='em')n.style.fontStyle=t.italic?'italic':'normal';}}
+ function refreshSample(){const p=panel?.querySelector('.dw2-lt-studio-preview');if(!p)return;const t=settingsFor(family(),scope==='role'?context().entity:'').text;const f=family();refreshGradientSelection(t);p.style.lineHeight=String(t.line);p.style.letterSpacing=t.spacing+'em';p.style.fontFamily='"Noto Serif SC","Songti SC",serif';p.style.fontWeight=String(t.bodyWeight??nativeWeight(f,'bodyWeight'));for(const [tag,color,effect] of [['q',t.quote,t.quoteEffect],['em',t.em,t.emEffect]]){const n=p.querySelector(tag),k=tag==='q'?'quote':'em',e=paintEffect(effect,color,t[k+'Start'],t[k+'Direction'],t[k+'Accent']);n.style.color=color;n.style.background=e.bg;n.style.webkitBackgroundClip=e.clip;n.style.backgroundClip=e.clip;n.style.webkitTextFillColor=e.fill;n.style.textDecoration=e.decoration;n.style.textDecorationColor=color;n.style.fontWeight=String(t[k+'Weight']??nativeWeight(f,k+'Weight'));n.style.textShadow=t.glow?'0 0 '+t.glow+'px '+color:'none';if(tag==='em')n.style.fontStyle=t.italic?'italic':'normal';}}
  function tick(force=false){if(!running)return;const c=context(),sig=JSON.stringify([family(),c.entity,supported(),cfg.enabled]);if(sig!==lastSig){if(!c.entity)scope='global';else if(lastSig){try{if(JSON.parse(lastSig)[1]!==c.entity)scope='role';}catch{}}lastSig=sig;failed.clear();reconcileAssets();apply();sync();render(true);}else{reconcileAssets();apply();}if(force)refreshPreviews();}
  function buildPane(){close();panel=el('section','dw2-lt-studio-pane');scope=context().entity?'role':'global';uiSig='';render(true);return panel;}
  function close(){panel?.remove();panel=null;uiSig='';}
@@ -1536,7 +1560,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · v0.9.5';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · v0.9.6';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
