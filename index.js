@@ -221,6 +221,7 @@ const appearance=(()=>{
  state.themeNight=typeof state.themeNight==='string'?state.themeNight:'';
  state.themeStrategy=state.themeStrategy==='single'?'single':'pair';
  const defaults={day:{color:'#f5efe7',opacity:72,blur:18},night:{color:'#262426',opacity:50,blur:18}};
+ const momentsDefaults={day:{color:'#e4e9e3',opacity:72,blur:18},night:{color:'#1e1e1e',opacity:50,blur:18}};
  const palettes={
   day:[
    {id:'pearl',name:'珍珠雾',color:'#f0ece6',opacity:76,blur:22},
@@ -266,7 +267,37 @@ const appearance=(()=>{
    opacity:typeof p.opacity==='number'&&Number.isFinite(p.opacity)?clamp(p.opacity,25,100):null,
    blur:typeof p.blur==='number'&&Number.isFinite(p.blur)?clamp(p.blur,0,36):null};
  }
- state.themeProfiles={day:cleanProfile(state.themeProfiles?.day),night:cleanProfile(state.themeProfiles?.night)};
+ const cleanProfiles=p=>({day:cleanProfile(p?.day),night:cleanProfile(p?.night)});
+ // Legacy shared settings are retained verbatim as a recovery snapshot.
+ const legacy=cleanProfiles(state.themeProfiles);
+ const stored=state.themeProfilesByTheme;
+ const profiles=Object.create(null);
+ if(stored&&typeof stored==='object')for(const [k,v] of Object.entries(stored))if(k.length<=500)profiles[k]=cleanProfiles(v);
+ if(!Object.prototype.hasOwnProperty.call(profiles,'london'))profiles.london=legacy;
+ state.themeProfilesByTheme=profiles;
+ function themeKey(){
+  const name=String(nativeSelect()?.value||'').trim();if(!name)return '';
+  // Known families retain their profiles when the theme JSON is upgraded.
+  if(/London\s+V\d|纯透伦敦/i.test(name))return 'london';
+  if(/仿\s*Mufy.*朋友圈|Mufy.*Moments/i.test(name))return 'mufy-moments';
+  return 'theme:'+name.slice(0,490);
+ }
+ function themeProfiles(){
+  const key=themeKey();if(!key)return null;
+  if(!profiles[key]){profiles[key]=cleanProfiles(null);save();}
+  return profiles[key];
+ }
+ function themeDefaults(mode){
+  const base=themeKey()==='mufy-moments'?momentsDefaults[mode]:defaults[mode];
+  // V1.1 exposes its native palette; older compatible files retain their own values.
+  try{
+   const cs=getComputedStyle(document.documentElement);
+   const color=cs.getPropertyValue('--dw2-lj-default-'+mode+'-color').trim();
+   const rawOpacity=cs.getPropertyValue('--dw2-lj-default-'+mode+'-opacity').trim();
+   const rawBlur=cs.getPropertyValue('--dw2-lj-default-'+mode+'-blur').trim();
+   return {color:/^#[0-9a-f]{6}$/i.test(color)?color.toLowerCase():base.color,opacity:rawOpacity&&Number.isFinite(Number(rawOpacity))?clamp(Number(rawOpacity),25,100):base.opacity,blur:rawBlur&&Number.isFinite(Number(rawBlur))?clamp(Number(rawBlur),0,36):base.blur};
+  }catch{return base;}
+ }
  const bridgeProps=['--dw2-lj-custom-rgb','--dw2-lj-custom-color','--dw2-lj-custom-opacity','--dw2-lj-custom-small-opacity','--dw2-lj-custom-blur'];
  const bridgeMode='data-dw2-lj-mode';
  function supportsBridge(){try{return getComputedStyle(document.documentElement).getPropertyValue('--dw2-lj-bridge').trim()==='1';}catch{return false;}}
@@ -280,7 +311,8 @@ const appearance=(()=>{
  function applyBridge(){
   if(!active||!state.themeEnabled||state.themeStrategy!=='single'||!supportsBridge()){clearBridge();return false;}
   if(state.themeMode==='auto'&&!media){clearBridge();setStatus('系统外观不可用，请手动选择日间或夜间。');return false;}
-  const root=document.documentElement,mode=effectiveMode(),p=state.themeProfiles[mode];
+  const set=themeProfiles();if(!set){clearBridge();return false;}
+  const root=document.documentElement,mode=effectiveMode(),p=set[mode];
   if(state.themeMode==='auto'){if(root.hasAttribute(bridgeMode))root.removeAttribute(bridgeMode);}
   else if(root.getAttribute(bridgeMode)!==mode)root.setAttribute(bridgeMode,mode);
   const rgb=p.color?[1,3,5].map(i=>parseInt(p.color.slice(i,i+2),16)).join(', '):null;
@@ -294,33 +326,35 @@ const appearance=(()=>{
  function setStrategy(value){if(!['single','pair'].includes(value))return;state.themeStrategy=value;lastApplied='';save();clearBridge();if(state.themeEnabled){if(value==='pair'&&!hostMod)void loadHost();else apply(true);}else setStatus('模式已保存；开启主题管理后生效。');refresh();}
  function editProfile(key,value){
   if(!active||!state.themeEnabled||state.themeStrategy!=='single'||!supportsBridge())return;
-  const mode=effectiveMode();state.themeProfiles[mode]=cleanProfile({...state.themeProfiles[mode],[key]:value});
+  const set=themeProfiles();if(!set)return;
+  const mode=effectiveMode();set[mode]=cleanProfile({...set[mode],[key]:value});
   applyBridge();refreshProfile();
  }
  function selectPalette(id){
   if(!active||!state.themeEnabled||state.themeStrategy!=='single'||!supportsBridge()||(state.themeMode==='auto'&&!media))return false;
   const mode=effectiveMode(),choice=paletteList(mode).find(p=>p.id===id);
   if(!choice)return false;
-  state.themeProfiles[mode]=cleanProfile(choice);
+  const set=themeProfiles();if(!set)return false;set[mode]=cleanProfile(choice);
   save();applyBridge();refreshProfile();return true;
  }
- function resetProfile(){state.themeProfiles[effectiveMode()]=cleanProfile(null);save();if(state.themeEnabled)apply();refreshProfile();}
+ function resetProfile(){if(!active||!state.themeEnabled||state.themeStrategy!=='single'||!supportsBridge())return;const set=themeProfiles();if(!set)return;set[effectiveMode()]=cleanProfile(null);save();apply();refreshProfile();}
  function refreshProfile(){
   if(!panel)return;
-  const single=state.themeStrategy==='single',supported=supportsBridge(),mode=effectiveMode(),p=state.themeProfiles[mode],d=defaults[mode],can=state.themeEnabled&&supported&&single&&(state.themeMode!=='auto'||!!media);
+  const single=state.themeStrategy==='single',supported=supportsBridge(),mode=effectiveMode(),set=supported?themeProfiles():null,p=set?.[mode]||cleanProfile(null),d=themeDefaults(mode),can=!!set&&state.themeEnabled&&supported&&single&&(state.themeMode!=='auto'||!!media);
   const box=panel.querySelector('.dw2-lt-theme-material');box.hidden=!single;
   panel.querySelector('.dw2-lt-theme-bindings').hidden=single;
   panel.querySelectorAll('[data-theme-strategy]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeStrategy===state.themeStrategy)));
-  const label=box.querySelector('.dw2-lt-theme-material-label');label.textContent=!supported?'请先导入并选用 London V3.2 日夜调色版。':(mode==='day'?'日间':'夜间')+' · 独立记忆';
+  const label=box.querySelector('.dw2-lt-theme-material-label');label.textContent=!supported?'请选择支持 DW2 联动的主题。':(mode==='day'?'日间':'夜间')+' · 当前主题独立记忆';
   const color=p.color??d.color,opacity=p.opacity??d.opacity,blur=p.blur??d.blur;
   const paletteBox=box.querySelector('.dw2-lt-theme-palettes');
-  if(paletteMode!==mode){
-   paletteMode=mode;
+  const modeKey=themeKey()+':'+mode;
+  if(paletteMode!==modeKey){
+   paletteMode=modeKey;
    if(morandi[mode].some(c=>c.color===color))paletteGroup='morandi';
    else if(palettes[mode].some(c=>c.color===color))paletteGroup='classic';
   }
   box.querySelectorAll('[data-palette-group]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.paletteGroup===paletteGroup)));
-  const groupKey=mode+':'+paletteGroup;
+  const groupKey=modeKey+':'+paletteGroup;
   if(paletteBox.dataset.mode!==groupKey){
    paletteBox.dataset.mode=groupKey;
    paletteBox.replaceChildren(...(paletteGroup==='morandi'?morandi:palettes)[mode].map(choice=>{
@@ -340,6 +374,7 @@ const appearance=(()=>{
   }
   const preview=box.querySelector('.dw2-lt-theme-preview');
   preview.dataset.mode=mode;
+  const previewName=preview.querySelector('span'),previewLabel=themeKey()==='mufy-moments'?'MOMENTS / GLASS':themeKey()==='london'?'LONDON / GLASS':'DW2 / GLASS';if(previewName&&previewName.textContent!==previewLabel)previewName.textContent=previewLabel;
   preview.style.setProperty('--dw2-preview-color',color);preview.style.setProperty('--dw2-preview-opacity',String(opacity/100));preview.style.setProperty('--dw2-preview-blur',blur+'px');
   box.querySelector('.dw2-lt-theme-reset').disabled=!can;
  }
@@ -374,7 +409,7 @@ const appearance=(()=>{
   if(!active||!state.themeEnabled||applying)return false;
   if(state.themeStrategy==='single'){
    initialPending=false;
-   if(!supportsBridge()){clearBridge();setStatus('当前主题不支持单主题联动，请选用 London V3.2；不会修改其他主题。');refresh();return false;}
+   if(!supportsBridge()){clearBridge();setStatus('当前主题不支持单主题联动，请选择支持 DW2 联动的主题；不会修改其他主题。');refresh();return false;}
    const ok=applyBridge();refresh();return ok;
   }
   clearBridge();
@@ -403,6 +438,10 @@ const appearance=(()=>{
  function onNativeChange(e){
   // A genuine manual choice in TT takes precedence over automation.
   if(!active||applying||!e.isTrusted||e.target!==nativeSelect())return;
+  if(state.themeStrategy==='single'){
+   // Native theme application may occur after this capture listener.
+   clearBridge();paletteMode='';queueMicrotask(()=>{if(active&&state.themeEnabled&&state.themeStrategy==='single')apply();});return;
+  }
   setEnabled(false);setStatus('已暂停自动管理：你在 TT 中手动选择了主题。');refresh();
  }
  function stop(){
@@ -462,7 +501,7 @@ const appearance=(()=>{
   for(const [key,cls,label] of [['themeDay','dw2-lt-theme-day','日间绑定主题'],['themeNight','dw2-lt-theme-night','夜间绑定主题']]){const row=el('label'),field=el('select',cls);field.setAttribute('aria-label',label);field.onchange=()=>setBinding(key,field.value);row.append(el('span','',label),field);bindings.append(row);}
   const material=el('section','dw2-lt-theme-material'),materialHead=el('div','dw2-lt-theme-material-head');
   const materialTitle=el('div');materialTitle.append(el('strong','','玻璃材质'),el('small','dw2-lt-theme-material-label',''));
-  const reset=el('button','dw2-lt-theme-reset','恢复默认');reset.type='button';reset.onclick=resetProfile;materialHead.append(materialTitle,reset);material.append(materialHead);
+  const reset=el('button','dw2-lt-theme-reset','原版配色');reset.type='button';reset.onclick=resetProfile;materialHead.append(materialTitle,reset);material.append(materialHead);
   const preview=el('div','dw2-lt-theme-preview');preview.append(el('span','','LONDON / GLASS'),el('strong','','材质预览'));material.append(preview);
   const paletteHeader=el('div','dw2-lt-theme-palette-header'),paletteTitle=el('span','dw2-lt-theme-palette-title','精选配色'),groups=el('div','dw2-lt-theme-palette-groups');
   for(const [id,label] of [['classic','经典'],['morandi','莫兰迪']]){const b=el('button','',label);b.type='button';b.dataset.paletteGroup=id;b.onclick=()=>{paletteGroup=id;refreshProfile();};groups.append(b);}
@@ -499,7 +538,7 @@ const appearance=(()=>{
  function shortcut(){const mode=state.themeEnabled?state.themeMode:'auto',b=el('button','dw2-lt-tool dw2-lt-theme-tool',mode==='day'?'☼':mode==='night'?'☾':'◐');b.type='button';b.title='外观管理 · 日夜主题';b.setAttribute('aria-label','打开外观管理');b.onclick=()=>{open=false;tray.hidden=true;position();openPanel();};return b;}
  function mountMagic(menu){let item=byId('dw2-lt-theme-magic-entry');if(item?.parentElement===menu)return;item?.remove();item=el('div','extension_container interactable');item.id='dw2-lt-theme-magic-entry';item.setAttribute('role','button');item.tabIndex=0;item.setAttribute('aria-label','外观管理');const icon=el('i','fa-solid fa-circle-half-stroke');icon.setAttribute('aria-hidden','true');item.append(icon,el('span','dw2-lt-magic-label','外观管理'));const fn=e=>{e.preventDefault();e.stopPropagation();openPanel();};item.onclick=fn;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')fn(e);};menu.append(item);}
  function settingsBox(){const box=el('div','dw2-lt-module-box'),label=el('label','dw2-lt-switch'),check=el('input');check.type='checkbox';check.id='dw2-lt-theme-enabled';check.checked=state.themeEnabled;check.onchange=()=>setEnabled(check.checked);label.append(check,document.createTextNode(' 启用主题管理'));const btn=el('button','dw2-lt-bg-open','外观管理');btn.type='button';btn.onclick=openPanel;box.append(label,btn);return box;}
- function tick(){if(active&&state.themeStrategy==='single'){if(supportsBridge())applyBridge();else{clearBridge();setStatus('当前主题不支持单主题联动，请选用 London V3.2。');}}else if(active&&initialPending&&hostMod&&available().length)apply();if(panel?.isConnected)refresh();}
+ function tick(){if(active&&state.themeStrategy==='single'){if(supportsBridge())applyBridge();else{clearBridge();setStatus('当前主题不支持单主题联动，请选择支持 DW2 联动的主题。');}}else if(active&&initialPending&&hostMod&&available().length)apply();if(panel?.isConnected)refresh();}
  function init(){
   // Migrate only redundant same-theme pairs; preserve intentional two-theme configurations.
   if(!state.appearanceTabsMigrated&&supportsBridge()){
@@ -1296,7 +1335,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.5';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.6';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
