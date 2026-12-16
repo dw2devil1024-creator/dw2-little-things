@@ -4,7 +4,9 @@ let state={items:[],x:18,y:110,side:'right',visible:true,minimized:false,bgTuner
 const hidden=new Map(),tracked=new WeakSet();
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)state={...state,...s};else{const old=JSON.parse(localStorage.getItem(OLD)||'null');if(old)state.x=old.x??18,state.y=old.y??110}}catch{}
 if(state.wandHidden===true)state.minimized=true;delete state.wandHidden;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}};
+// Retain in-memory preferences if storage is blocked/full; never silently claim persistence.
+let saveFailed=false,saveWarningTimer=0;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state));saveFailed=false;clearTimeout(saveWarningTimer);saveWarningTimer=0;return true;}catch(error){if(!saveFailed){saveFailed=true;console.warn('[DW2 Little Things] Preferences could not be saved:',error);saveWarningTimer=setTimeout(()=>{saveWarningTimer=0;if(saveFailed)notify('设置暂时无法保存到本机；当前效果仍可使用，但刷新可能丢失本次修改。请检查存储空间或权限。','warning');},0);}return false;}};
 // Persist auto-floor settings in the existing Little Things key, never a second store.
 // Module master switches use the existing dw2-lt-v2 store; keep older preferences intact.
 state.floatEnabled=typeof state.floatEnabled==='boolean'?state.floatEnabled:state.visible!==false;
@@ -62,10 +64,15 @@ const background=(()=>{
  }
  function keepNeutralFilter(){
   for(const el of layers()){
-   if(!originalFilters.has(el))originalFilters.set(el,{
-    value:el.style.getPropertyValue('filter'),priority:el.style.getPropertyPriority('filter')
-   });
+   // Claim a background layer once. If TT or another extension changes it later,
+   // relinquish control instead of repeatedly overwriting the new owner's filter.
+   if(originalFilters.has(el))continue;
+   const value=el.style.getPropertyValue('filter'),priority=el.style.getPropertyPriority('filter');
+   const record={value,priority,owned:false};
+   originalFilters.set(el,record);
+   if(priority==='important')continue;
    el.style.setProperty('filter','blur(0px)');
+   record.owned=el.style.getPropertyValue('filter')==='blur(0px)'&&!el.style.getPropertyPriority('filter');
   }
  }
  function updateControls(){
@@ -95,6 +102,10 @@ const background=(()=>{
   panel.querySelectorAll('.dw2-lt-bg-preset').forEach(el=>el.classList.remove('is-active'));
  }
  function readNewImage(){
+  for(const [el,record] of originalFilters){
+   if(!el.isConnected){originalFilters.delete(el);continue;}
+   if(record.owned&&(el.style.getPropertyValue('filter')!=='blur(0px)'||el.style.getPropertyPriority('filter')))record.owned=false;
+  }
   const next=imageKey();
   if(next!==currentKey){
    currentKey=next;
@@ -129,7 +140,7 @@ const background=(()=>{
   panel?.remove();panel=null;
   byId(OVERLAY)?.remove();
   for(const [el,record] of originalFilters){
-   if(el.isConnected&&el.style.getPropertyValue('filter')==='blur(0px)'&&!el.style.getPropertyPriority('filter')){
+   if(record.owned&&el.isConnected&&el.style.getPropertyValue('filter')==='blur(0px)'&&!el.style.getPropertyPriority('filter')){
     if(record.value)el.style.setProperty('filter',record.value,record.priority);
     else el.style.removeProperty('filter');
    }
@@ -1002,8 +1013,8 @@ const studio=(()=>{
   return {bg,clip,fill,decoration,shadow,css:{color,'background-color':'transparent','background-image':image,'background-position':position,'background-size':size,'background-repeat':repeat,'background-origin':'padding-box','background-attachment':'scroll','-webkit-background-clip':clip,'background-clip':clip,'-webkit-text-fill-color':fill,'text-decoration':decoration,'text-decoration-color':color,'text-shadow':shadow,'-webkit-box-decoration-break':'clone','box-decoration-break':'clone'}};
  }
  const paintPrefix='html[data-dw2-studio-text="1"] body #chat#chat .mes .mes_text>';
- const safeParagraph=':is(p,blockquote):not(:has(details,section,div,table,iframe,style,[class],[id]))';
- const safeBlock='blockquote:not(:has(details,section,div,table,iframe,style,[class],[id]))';
+ const safeParagraph=':is(p,blockquote):not([class],[id]):not(:has(details,section,div,table,iframe,style,[class],[id]))';
+ const safeBlock='blockquote:not([class],[id]):not(:has(details,section,div,table,iframe,style,[class],[id]))';
  const paintSelectors={
   quote:[paintPrefix+safeParagraph+'>q:not([class],[id])',paintPrefix+safeBlock,paintPrefix+'q:not([class],[id])'].join(','),
   em:[paintPrefix+safeParagraph+'>:is(em,i):not([class],[id])',paintPrefix+':is(em,i):not([class],[id])'].join(',')
@@ -1085,8 +1096,18 @@ const studio=(()=>{
   panel.append(btn('恢复此范围的工作室设置',()=>{if(!window.confirm('清除此范围的封面、正文、背景和文案设置？不会删除外观档案或收藏。'))return;const k=target(),old=cfg.settings[k];for(const kind of ['background','charImage','userImage'])revision(k,kind);delete cfg.settings[k];save();for(const id of assetIds(old))void cleanup(id);tick(true);render(true);}));
   for(const d of panel.querySelectorAll('details'))d.open=opened.has(d.dataset.studioSection);if(scroll)scroll.scrollTop=top;refreshSample();refreshPreviews();
  }
- function refreshSample(){const p=panel?.querySelector('.dw2-lt-studio-preview');if(!p)return;const t=settingsFor(family(),scope==='role'?context().entity:'').text;const f=family();refreshGradientSelection(t);p.style.lineHeight=String(t.line);p.style.letterSpacing=t.spacing+'em';p.style.fontFamily='"Noto Serif SC","Songti SC",serif';p.style.fontWeight=String(t.bodyWeight??nativeWeight(f,'bodyWeight'));for(const [tag,color,effect] of [['q',t.quote,t.quoteEffect],['em',t.em,t.emEffect]]){const n=p.querySelector(tag),k=tag==='q'?'quote':'em',e=textPaint(t,k);for(const [name,value] of Object.entries(e.css))n.style.setProperty(name,value,'important');n.style.fontWeight=String(t[k+'Weight']??nativeWeight(f,k+'Weight'));if(tag==='em')n.style.fontStyle=t.italic?'italic':'normal';}}
- function tick(force=false){if(!running)return;const c=context(),sig=JSON.stringify([family(),c.entity,supported(),cfg.enabled]);if(sig!==lastSig){if(!c.entity)scope='global';else if(lastSig){try{if(JSON.parse(lastSig)[1]!==c.entity)scope='role';}catch{}}lastSig=sig;failed.clear();reconcileAssets();apply();sync();render(true);}else{reconcileAssets();apply();}if(force)refreshPreviews();}
+ function refreshSampleFonts(){const p=panel?.querySelector('.dw2-lt-studio-preview');if(!p)return;try{
+  const base=document.querySelector('#chat .mes .mes_text>p:not([class],[id]):not(:has(details,section,div,table,iframe,style,[class],[id]))')||document.querySelector('#chat .mes .mes_text');
+  const fallback=base||document.getElementById('chat')||document.documentElement;
+  const font=getComputedStyle(fallback).fontFamily;if(font&&p.style.fontFamily!==font)p.style.fontFamily=font;
+  for(const [tag,sel] of [['q','q:not([class],[id])'],['em',':is(em,i):not([class],[id])']]){
+   const n=p.querySelector(tag),sample=document.querySelector('#chat .mes .mes_text>'+safeParagraph+'>'+sel+',#chat .mes .mes_text>'+sel);
+   const value=sample?getComputedStyle(sample).fontFamily:font;
+   if(n&&value&&n.style.fontFamily!==value)n.style.fontFamily=value;
+  }
+ }catch{/* Keep inherited theme font if computed style is unavailable. */}}
+ function refreshSample(){const p=panel?.querySelector('.dw2-lt-studio-preview');if(!p)return;const t=settingsFor(family(),scope==='role'?context().entity:'').text;const f=family();refreshGradientSelection(t);p.style.lineHeight=String(t.line);p.style.letterSpacing=t.spacing+'em';refreshSampleFonts();p.style.fontWeight=String(t.bodyWeight??nativeWeight(f,'bodyWeight'));for(const [tag,color,effect] of [['q',t.quote,t.quoteEffect],['em',t.em,t.emEffect]]){const n=p.querySelector(tag),k=tag==='q'?'quote':'em',e=textPaint(t,k);for(const [name,value] of Object.entries(e.css))n.style.setProperty(name,value,'important');n.style.fontWeight=String(t[k+'Weight']??nativeWeight(f,k+'Weight'));if(tag==='em')n.style.fontStyle=t.italic?'italic':'normal';}}
+ function tick(force=false){if(!running)return;const c=context(),sig=JSON.stringify([family(),c.entity,supported(),cfg.enabled]);if(sig!==lastSig){if(!c.entity)scope='global';else if(lastSig){try{if(JSON.parse(lastSig)[1]!==c.entity)scope='role';}catch{}}lastSig=sig;failed.clear();reconcileAssets();apply();sync();render(true);}else{reconcileAssets();apply();}if(panel?.isConnected)refreshSampleFonts();if(force)refreshPreviews();}
  function buildPane(){close();panel=el('section','dw2-lt-studio-pane');scope=context().entity?'role':'global';uiSig='';render(true);return panel;}
  function close(){panel?.remove();panel=null;uiSig='';}
  function onContext(){if(running){tick(true);}}
@@ -1113,10 +1134,10 @@ function selector(el){if(el.id)return '#'+cssEscape(el.id);let p=[],n=el;while(n
 function resolve(item){const original=query(item.selector);if(noDock(original))return null;const presetRoot=document.getElementById('dw2-preset-console');const launcher=presetRoot?.querySelector('.dw2pc-launcher');if(launcher&&(original===presetRoot||original&&presetRoot?.contains(original)||item.selector?.includes('dw2-preset-console'))){if(original&&original!==launcher&&hidden.has(original))show(original);if(item.selector!==selector(launcher)){item.selector=selector(launcher);item.clickSelector=item.selector;save()}return launcher}return original}
 function clickTarget(item,el){const target=item.clickSelector?query(item.clickSelector):null;if(target&&(target===el||el.contains(target)))return target;return el.querySelector('button,[role="button"],a,[onclick],input[type="button"],input[type="submit"]')||el}
 function outerCandidate(el){if(el.closest?.('#dw2-preset-console'))return el.closest('#dw2-preset-console').querySelector('.dw2pc-launcher')||el;let chosen=el;for(let n=el.parentElement;n&&n!==document.body;n=n.parentElement){if(!candidate(n))continue;const a=rect(chosen),b=rect(n);if(b.width<=150&&b.height<=150&&b.width<=a.width*2.5&&b.height<=a.height*2.5)chosen=n}return chosen}
-function hide(el){if(!valid(el))return;let record=hidden.get(el);if(!record){record={value:el.style.getPropertyValue('display'),priority:el.style.getPropertyPriority('display'),observer:null,busy:false};hidden.set(el,record);const mo=new MutationObserver(()=>{if(record.busy||!hidden.has(el))return;if(el.style.getPropertyValue('display')!=='none'||el.style.getPropertyPriority('display')!=='important'){record.busy=true;el.style.setProperty('display','none','important');record.busy=false}});mo.observe(el,{attributes:true,attributeFilter:['style','class']});record.observer=mo}el.style.setProperty('display','none','important')}
+function hide(el){if(!state.floatEnabled||state.visible===false||!valid(el))return;let record=hidden.get(el);if(!record){record={value:el.style.getPropertyValue('display'),priority:el.style.getPropertyPriority('display'),observer:null,busy:false};hidden.set(el,record);const mo=new MutationObserver(()=>{if(record.busy||!hidden.has(el))return;if(el.style.getPropertyValue('display')!=='none'||el.style.getPropertyPriority('display')!=='important'){record.busy=true;el.style.setProperty('display','none','important');record.busy=false}});mo.observe(el,{attributes:true,attributeFilter:['style','class']});record.observer=mo}el.style.setProperty('display','none','important')}
 function show(el){const v=hidden.get(el);if(!v)return;v.observer?.disconnect();if(v.value)el.style.setProperty('display',v.value,v.priority);else el.style.removeProperty('display');hidden.delete(el)}
 function deepTarget(el){if(!el)return null;const r=rect(el);for(const group of ['button,a,[role="button"],[onclick]','img,svg,i,span']){for(const n of el.querySelectorAll(group)){const cs=getComputedStyle(n),b=rect(n);if(cs.display!=='none'&&cs.pointerEvents!=='none'&&b.width>0&&b.height>0&&b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top)return n}}return el}
-function activate(item,el){const preset=el.matches?.('#dw2-preset-console .dw2pc-launcher');if(preset){try{el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:0}))}catch{}return}const saved=hidden.has(el),record=hidden.get(el);record?.observer?.disconnect();const previousVisibility=el.style.getPropertyValue('visibility'),visibilityPriority=el.style.getPropertyPriority('visibility');try{if(saved){show(el);el.style.setProperty('visibility','hidden','important');void el.offsetWidth}const presetLauncher=el.matches?.('#dw2-preset-console .dw2pc-launcher')?el:el.querySelector?.('#dw2-preset-console .dw2pc-launcher')||((el.closest?.('#dw2-preset-console'))?el.closest('#dw2-preset-console').querySelector('.dw2pc-launcher'):null);const action=presetLauncher||clickTarget(item,el),target=presetLauncher||deepTarget(action)||action,r=rect(action);const x=r.left+r.width/2,y=r.top+r.height/2,base={bubbles:true,cancelable:true,clientX:x,clientY:y,screenX:x,screenY:y,button:0,buttons:1};let prevented=false;const fire=e=>{target.dispatchEvent(e);if(e.defaultPrevented)prevented=true};if(presetLauncher){const p={...base,pointerId:987654,pointerType:'touch',isPrimary:true};target.dispatchEvent(new PointerEvent('pointerdown',p));target.dispatchEvent(new PointerEvent('pointerup',{...p,buttons:0}));return}const touchCapable=navigator.maxTouchPoints>0||'ontouchstart'in window;let touch=null;if(touchCapable&&typeof Touch==='function'&&typeof TouchEvent==='function'){try{touch=new Touch({identifier:1,target,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y})}catch{}}if(typeof PointerEvent==='function')fire(new PointerEvent('pointerdown',{...base,pointerId:1,pointerType:touch?'touch':'mouse',isPrimary:true}));if(touch)fire(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[touch],targetTouches:[touch],changedTouches:[touch]}));if(typeof PointerEvent==='function')fire(new PointerEvent('pointerup',{...base,pointerId:1,pointerType:touch?'touch':'mouse',isPrimary:true,buttons:0}));if(touch){fire(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],targetTouches:[],changedTouches:[touch]}));if(!prevented)target.click()}else{fire(new MouseEvent('mousedown',base));fire(new MouseEvent('mouseup',{...base,buttons:0}));target.click()}}catch{try{clickTarget(item,el).click()}catch{}}finally{setTimeout(()=>{if(previousVisibility)el.style.setProperty('visibility',previousVisibility,visibilityPriority);else el.style.removeProperty('visibility');if(saved&&state.floatEnabled&&valid(el))hide(el)},150)}}
+function activate(item,el){const preset=el.matches?.('#dw2-preset-console .dw2pc-launcher');if(preset){try{el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:0}))}catch{}return}const saved=hidden.has(el),record=hidden.get(el);record?.observer?.disconnect();const previousVisibility=el.style.getPropertyValue('visibility'),visibilityPriority=el.style.getPropertyPriority('visibility');try{if(saved){show(el);el.style.setProperty('visibility','hidden','important');void el.offsetWidth}const presetLauncher=el.matches?.('#dw2-preset-console .dw2pc-launcher')?el:el.querySelector?.('#dw2-preset-console .dw2pc-launcher')||((el.closest?.('#dw2-preset-console'))?el.closest('#dw2-preset-console').querySelector('.dw2pc-launcher'):null);const action=presetLauncher||clickTarget(item,el),target=presetLauncher||deepTarget(action)||action,r=rect(action);const x=r.left+r.width/2,y=r.top+r.height/2,base={bubbles:true,cancelable:true,clientX:x,clientY:y,screenX:x,screenY:y,button:0,buttons:1};let prevented=false;const fire=e=>{target.dispatchEvent(e);if(e.defaultPrevented)prevented=true};if(presetLauncher){const p={...base,pointerId:987654,pointerType:'touch',isPrimary:true};target.dispatchEvent(new PointerEvent('pointerdown',p));target.dispatchEvent(new PointerEvent('pointerup',{...p,buttons:0}));return}const touchCapable=navigator.maxTouchPoints>0||'ontouchstart'in window;let touch=null;if(touchCapable&&typeof Touch==='function'&&typeof TouchEvent==='function'){try{touch=new Touch({identifier:1,target,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y})}catch{}}if(typeof PointerEvent==='function')fire(new PointerEvent('pointerdown',{...base,pointerId:1,pointerType:touch?'touch':'mouse',isPrimary:true}));if(touch)fire(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[touch],targetTouches:[touch],changedTouches:[touch]}));if(typeof PointerEvent==='function')fire(new PointerEvent('pointerup',{...base,pointerId:1,pointerType:touch?'touch':'mouse',isPrimary:true,buttons:0}));if(touch){fire(new TouchEvent('touchend',{bubbles:true,cancelable:true,touches:[],targetTouches:[],changedTouches:[touch]}));if(!prevented)target.click()}else{fire(new MouseEvent('mousedown',base));fire(new MouseEvent('mouseup',{...base,buttons:0}));target.click()}}catch{try{clickTarget(item,el).click()}catch{}}finally{setTimeout(()=>{if(previousVisibility)el.style.setProperty('visibility',previousVisibility,visibilityPriority);else el.style.removeProperty('visibility');if(saved&&state.floatEnabled&&state.visible!==false&&state.items.includes(item)&&valid(el))hide(el)},150)}}
 function restoreAll(){for(const el of [...hidden.keys()])show(el)}
 function visual(el){const wrap=document.createElement('span');wrap.className='dw2-lt-visual';if(!el)return wrap;const wasHidden=hidden.has(el);if(wasHidden)show(el);const clone=el.cloneNode(true);clone.querySelectorAll?.('[id]').forEach(n=>n.removeAttribute('id'));clone.removeAttribute('id');clone.querySelectorAll?.('script,iframe,video,audio').forEach(n=>n.remove());const original=[el,...el.querySelectorAll('*')],copies=[clone,...clone.querySelectorAll('*')];original.slice(0,70).forEach((n,i)=>{const c=copies[i];if(!c)return;const s=getComputedStyle(n);for(const prop of ['background','background-color','background-image','background-size','background-position','border','border-radius','box-shadow','color','font-size','font-family','font-weight','opacity','object-fit'])try{c.style.setProperty(prop,s.getPropertyValue(prop))}catch{};c.style.position='relative';c.style.left='auto';c.style.top='auto';c.style.right='auto';c.style.bottom='auto';c.style.transform='none';});clone.style.width='100%';clone.style.height='100%';clone.style.margin='0';clone.style.pointerEvents='none';wrap.append(clone);if(wasHidden)hide(el);return wrap}
 function render(){if(!root)return;tray.replaceChildren();
@@ -1131,6 +1152,7 @@ function closestCandidate(el){for(let n=el;n&&n!==document.body;n=n.parentElemen
 function pointInDock(x,y){const r=rect(ball);return x>=r.left-30&&x<=r.right+30&&y>=r.top-30&&y<=r.bottom+30}
 function globalDown(e){if(noDock(e.target)){drag=null;ball?.classList.remove('dw2-lt-ready');return;}if(state.visible===false||state.minimized||!root||root.contains(e.target))return;let el=closestCandidate(e.target);if(!el){let n=e.target;while(n&&n!==document.body){const s=getComputedStyle(n),r=rect(n);if(r.width>=22&&r.width<=125&&r.height>=22&&r.height<=125&&n.closest('[data-tt-mobile-surface="free-window"]')){el=n;break}n=n.parentElement}}if(!el){drag={el:e.target,target:e.target,x:e.clientX,y:e.clientY,moved:false,fallback:true,pointerId:e.pointerId};return}drag={el,target:e.target,x:e.clientX,y:e.clientY,moved:false,pointerId:e.pointerId};}
 function globalMove(e){if(state.visible===false||state.minimized||!root)return;if(!drag||(drag.pointerId!=null&&e.pointerId!==drag.pointerId))return;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>18){drag.moved=true;if(open){open=false;tray.hidden=true;position()}}ball.classList.toggle('dw2-lt-ready',drag.moved&&pointInDock(e.clientX,e.clientY))}
+function globalCancel(e){if(!drag||(drag.pointerId!=null&&e.pointerId!==drag.pointerId))return;drag=null;ball?.classList.remove('dw2-lt-ready');}
 function globalUp(e){if(state.visible===false||state.minimized||!root){drag=null;ball?.classList.remove('dw2-lt-ready');return}if(!drag||(drag.pointerId!=null&&e.pointerId!==drag.pointerId))return;const d=drag;drag=null;ball.classList.remove('dw2-lt-ready');if(d.moved&&pointInDock(e.clientX,e.clientY)){const el=valid(d.el)?d.el:null;if(el){if(d.fallback){let n=el;while(n&&n!==document.body){if(candidate(n)){collect(n,d.target);break}n=n.parentElement}}else collect(el,d.target)}}}
 function position(){if(!root)return;const side=state.side==='left'?'left':'right';root.dataset.side=side;root.classList.toggle('dw2-lt-open',open);root.style.left=side==='left'?'0px':'auto';root.style.right=side==='right'?'0px':'auto';const bottom=Math.max(12,Math.min(innerHeight-58,state.y));root.style.bottom=bottom+'px';if(tray){const gap=16,handle=60,margin=12;const above=Math.max(0,innerHeight-bottom-handle-gap-margin),below=Math.max(0,bottom-gap-margin);const desired=Math.min(310,28+(state.items.length+2)*40+(state.items.length+1)*13+(state.items.length?0:36));const direction=below>=desired||below>above?'down':'up';root.dataset.expand=direction;tray.style.maxHeight=Math.max(0,Math.min(310,direction==='down'?below:above))+'px'}root.style.transform=open?'translateX(0)':side==='left'?'translateX(-48%)':'translateX(48%)'}
 function snap(x){state.side=x<innerWidth/2?'left':'right';state.x=0;state.y=Math.max(12,Math.min(innerHeight-52,state.y));save();position()}
@@ -1178,7 +1200,7 @@ function closeFloorPanel(){
 
 // Automated floor retention is opt-in. It changes only TT's own prompt context
 // exclusion flag via /hide, not the chat content or on-screen messages.
-let autoFloorTimer=0,autoFloorRunning=false,autoFloorGeneration=false,autoFloorEvents=[];
+let autoFloorTimer=0,autoFloorRunning=false,manualFloorRunning=false,autoFloorGeneration=false,autoFloorEvents=[];
 const AUTO_FLOOR_MARK='dw2LittleThingsAutoHidden';
 function currentFloorKeep(){
  return state.autoFloorMode==='custom'?state.autoFloorCustom:50;
@@ -1267,7 +1289,7 @@ function scheduleAutoFloor(ms=800){
 }
 async function runAutoFloor(){
  if(!state.floorEnabled||!state.autoFloorEnabled||autoFloorGeneration)return;
- if(autoFloorRunning){scheduleAutoFloor(1300);return;}
+ if(autoFloorRunning||manualFloorRunning){scheduleAutoFloor(1300);return;}
  const ctx=globalThis.SillyTavern?.getContext?.();
  const key=autoFloorChatKey(ctx);
  if(!key||!Array.isArray(ctx?.chat)||!ctx.chat.length)return;
@@ -1394,29 +1416,35 @@ function openFloorPanel(){
  async function apply(){
   if(busy)return;
   const live=globalThis.SillyTavern?.getContext?.();
+  if(!state.floorEnabled){error.textContent='楼层操作已关闭。';return;}
+  const openedKey=autoFloorChatKey(ctx),liveKey=autoFloorChatKey(live);
+  if(!openedKey||openedKey!==liveKey){error.textContent='聊天已切换或尚未进入聊天，请重新打开楼层操作台。';return;}
   const parsed=parseFloorRange(input.value,(live?.chat?.length??0)-1);
   if(parsed.error){error.textContent=parsed.error;return;}
   const execute=live?.executeSlashCommandsWithOptions;
   if(typeof execute!=='function'){
    error.textContent='当前 TT 未提供楼层操作接口，请检查版本。';return;
   }
-  if(autoFloorRunning){error.textContent='自动楼层任务正在运行，请稍后再操作。';return;}
+  if(autoFloorRunning||manualFloorRunning){error.textContent='已有楼层任务正在运行，请稍后再操作。';return;}
+  if(autoFloorGeneration){error.textContent='正在生成消息，请在生成结束后操作楼层。';return;}
+  manualFloorRunning=true;
   busy=true;submit.disabled=true;cancel.disabled=true;close.disabled=true;submit.textContent='处理中…';error.textContent='';
   const manualTargets=live.chat.slice(parsed.start,parsed.end+1);
   // Explicit manual actions relinquish auto ownership. Leave native TT as the
   // only authority for whether a message is ultimately hidden.
   const undoManual=changeAutoFloorOwnership(manualTargets,false);
   try{
-   const result=await execute('/'+mode+' '+parsed.range,{
+   const result=await execute.call(live,'/'+mode+' '+parsed.range,{
     handleParserErrors:false,handleExecutionErrors:false,source:'dw2-little-things-floor'
    });
-   if(!result||result.isAborted)throw new Error('楼层操作未完成');
+   if(!result||result.isAborted||manualTargets.some(m=>!!m.is_system!==(mode==='hide')))throw new Error('TT 未能确认楼层操作完成');
    closeFloorPanel();
    notify((mode==='hide'?'已执行隐藏':'已执行恢复')+'楼层 '+parsed.range+'；可在 TT 聊天中确认效果。','success');
   }catch(ex){
    undoManual();
    error.textContent='操作失败：'+String(ex?.message||ex);
   }finally{
+   manualFloorRunning=false;
    busy=false;submit.disabled=false;cancel.disabled=false;close.disabled=false;
    if(floorPanel===overlay)submit.textContent=mode==='hide'?'确认隐藏':'确认恢复';
   }
@@ -1590,7 +1618,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · v0.9.9';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · v1.0.0';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
@@ -1652,13 +1680,13 @@ function startFloat(){
  document.addEventListener('pointerdown',globalDown,true);
  document.addEventListener('pointermove',globalMove,true);
  document.addEventListener('pointerup',globalUp,true);
- document.addEventListener('pointercancel',globalUp,true);
+ document.addEventListener('pointercancel',globalCancel,true);
  // Only the floating-collection module owns this broad observer.
  observer=new MutationObserver(()=>{
   clearTimeout(scanTimer);
   scanTimer=setTimeout(()=>{
    scanTimer=0;
-   if(!state.floatEnabled||!root)return;
+   if(!state.floatEnabled||state.visible===false||!root)return;
    for(const i of state.items){const el=resolve(i);if(valid(el))hide(el)}
   },150);
  });
@@ -1674,7 +1702,7 @@ function stopFloat(){
  document.removeEventListener('pointerdown',globalDown,true);
  document.removeEventListener('pointermove',globalMove,true);
  document.removeEventListener('pointerup',globalUp,true);
- document.removeEventListener('pointercancel',globalUp,true);
+ document.removeEventListener('pointercancel',globalCancel,true);
  restoreAll();
  root?.remove();root=null;ball=null;tray=null;
  drag=null;open=false;
