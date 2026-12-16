@@ -1366,7 +1366,7 @@ function unbindAutoFloorEvents(){
 function openFloorPanel(){
  if(!state.floorEnabled)return;
  closeFloorPanel();
- const ctx=globalThis.SillyTavern?.getContext?.();
+ const ctx=globalThis.SillyTavern?.getContext?.(),openedKey=autoFloorChatKey(ctx);
  // Settings can be configured even before entering a chat.
  // Manual execution still validates actual chat range on submit.
  const overlay=document.createElement('div');
@@ -1417,7 +1417,7 @@ function openFloorPanel(){
   if(busy)return;
   const live=globalThis.SillyTavern?.getContext?.();
   if(!state.floorEnabled){error.textContent='楼层操作已关闭。';return;}
-  const openedKey=autoFloorChatKey(ctx),liveKey=autoFloorChatKey(live);
+  const liveKey=autoFloorChatKey(live);
   if(!openedKey||openedKey!==liveKey){error.textContent='聊天已切换或尚未进入聊天，请重新打开楼层操作台。';return;}
   const parsed=parseFloorRange(input.value,(live?.chat?.length??0)-1);
   if(parsed.error){error.textContent=parsed.error;return;}
