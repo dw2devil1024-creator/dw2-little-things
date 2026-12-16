@@ -454,6 +454,153 @@ const appearance=(()=>{
  return {init,stop,close,open:openPanel,mountMagic,settingsBox,shortcut,tick,setEnabled};
 })();
 
+
+// ============================================================
+// Atmosphere: one non-interactive canvas, independent of all themes.
+// No external weather, images, or sound. Pause when hidden.
+// ============================================================
+const atmosphere=(()=>{
+ const effects=[['snow','❄','冬日落雪'],['rain','☂','伦敦夜雨'],['petal','✿','春日落樱'],['firefly','✧','浮光流萤'],['stars','⋆','星河微尘'],['leaf','♧','秋日落叶']];
+ const defaults={snow:[35,30,55],rain:[35,45,38],petal:[25,25,53],firefly:[24,25,55],stars:[30,20,45],leaf:[24,30,50]};
+ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+ const clean=(v,d)=>typeof v==='number'&&Number.isFinite(v)?Math.round(clamp(v,0,100)):d;
+ const old=state.atmosphere&&typeof state.atmosphere==='object'?state.atmosphere:{};
+ const cfg=state.atmosphere={enabled:old.enabled===true,effect:effects.some(e=>e[0]===old.effect)?old.effect:'snow',layer:old.layer==='background'?'background':'full',profiles:{}};
+ for(const [id] of effects){const p=old.profiles?.[id]||{},d=defaults[id];cfg.profiles[id]={density:clean(p.density,d[0]),speed:clean(p.speed,d[1]),opacity:clean(p.opacity,d[2])};}
+ let canvas=null,ctx=null,panel=null,frame=0,running=false,observing=false,last=0,width=0,height=0,particles=[],resizePending=false;
+ const byId=id=>document.getElementById(id);
+ const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
+ const rand=(min,max)=>min+Math.random()*(max-min);
+ const profile=()=>cfg.profiles[cfg.effect];
+ function count(){const d=profile().density;return d===0?0:Math.round((cfg.effect==='rain'?125:cfg.effect==='snow'?95:62)*d/100*Math.min(1.6,Math.max(.7,width*height/390000)));}
+ function newParticle(initial=true){
+  const kind=cfg.effect;
+  return {x:rand(-20,width+20),y:initial?rand(-25,height+25):-25,r:kind==='rain'?rand(10,24):kind==='petal'?rand(2.5,5):kind==='leaf'?rand(3,6):rand(.7,2.4),
+   v:rand(.55,1.45),phase:rand(0,Math.PI*2),rot:rand(0,Math.PI*2),spin:rand(-.65,.65),alpha:rand(.35,1),hue:Math.random()};
+ }
+ function population(reset=false){
+  if(reset)particles=[];
+  const n=count();if(particles.length>n)particles.length=n;
+  while(particles.length<n)particles.push(newParticle());
+ }
+ function fit(){
+  if(!canvas||!ctx)return;
+  const r=canvas.getBoundingClientRect(),w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
+  const ratio=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1600000/(w*h)));
+  const bw=Math.max(1,Math.round(w*ratio)),bh=Math.max(1,Math.round(h*ratio));
+  if(width===w&&height===h&&canvas.width===bw&&canvas.height===bh)return;
+  const ow=width,oh=height;width=w;height=h;canvas.width=bw;canvas.height=bh;ctx.setTransform(bw/w,0,0,bh/h,0,0);
+  if(ow&&oh)for(const p of particles){p.x*=w/ow;p.y*=h/oh;}
+  population();
+ }
+ function paint(dt){
+  if(!ctx)return;
+  ctx.clearRect(0,0,width,height);
+  const kind=cfg.effect,pref=profile(),speed=pref.speed/100,opacity=pref.opacity/100;
+  for(const p of particles){
+   p.phase+=dt*(.4+speed*.7)*p.v;p.rot+=dt*p.spin*(.4+speed);
+   if(kind==='snow'){p.y+=dt*(13+speed*67)*p.v;p.x+=Math.sin(p.phase)*dt*(8+speed*20);}
+   else if(kind==='rain'){p.y+=dt*(90+speed*380)*p.v;p.x-=dt*(18+speed*70)*p.v;}
+   else if(kind==='petal'||kind==='leaf'){p.y+=dt*(15+speed*55)*p.v;p.x+=dt*(Math.sin(p.phase)*24+(kind==='leaf'?12:3))*p.v;}
+   else{p.x+=Math.sin(p.phase)*dt*(4+speed*16);p.y+=Math.cos(p.phase*.71)*dt*(3+speed*13);}
+   const margin=40;
+   if(p.y>height+margin){Object.assign(p,newParticle(false));}
+   else if(p.y< -margin)p.y=height+25;
+   if(p.x>width+margin)p.x=-25;else if(p.x< -margin)p.x=width+25;
+   let alpha=opacity*p.alpha;
+   if(kind==='firefly'||kind==='stars')alpha*=.35+.65*(.5+.5*Math.sin(p.phase));
+   ctx.globalAlpha=alpha;
+   if(kind==='rain'){
+    ctx.strokeStyle='#b9d3ea';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.r*.22,p.y+p.r);ctx.stroke();
+   }else if(kind==='petal'||kind==='leaf'){
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.scale(.55+.45*Math.abs(Math.sin(p.phase)),1);
+    ctx.fillStyle=kind==='petal'?(p.hue>.5?'#f2c6d3':'#e0a9bc'):(p.hue>.5?'#b99465':'#ceae78');
+    ctx.beginPath();ctx.moveTo(0,-p.r*1.5);ctx.bezierCurveTo(p.r*1.25,-p.r,p.r*1.1,p.r,0,p.r*1.4);ctx.bezierCurveTo(-p.r*1.1,p.r,-p.r*1.25,-p.r,0,-p.r*1.5);ctx.fill();ctx.restore();
+   }else{
+    if(kind==='firefly'){ctx.fillStyle='#e8c985';ctx.globalAlpha=alpha*.18;ctx.beginPath();ctx.arc(p.x,p.y,p.r*2.7,0,Math.PI*2);ctx.fill();ctx.globalAlpha=alpha;}
+    ctx.fillStyle=kind==='firefly'?'#ffe7a1':kind==='stars'?'#dfe8ff':'#f5f7ff';
+    ctx.beginPath();ctx.arc(p.x,p.y,kind==='stars'?p.r*.65:p.r,0,Math.PI*2);ctx.fill();
+    if(kind==='stars'&&p.hue>.87){ctx.strokeStyle='#e5edff';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(p.x-p.r*2,p.y);ctx.lineTo(p.x+p.r*2,p.y);ctx.moveTo(p.x,p.y-p.r*2);ctx.lineTo(p.x,p.y+p.r*2);ctx.stroke();}
+   }
+  }
+  ctx.globalAlpha=1;
+ }
+ function canAnimate(){return cfg.enabled&&!document.hidden&&!!ctx&&profile().density>0&&profile().opacity>0;}
+ function loop(now){
+  frame=0;if(!running||!canAnimate()){running=false;last=0;return;}
+  if(!last||now-last>=1000/30-1){const dt=last?Math.min(.07,(now-last)/1000):1/30;last=now;paint(dt);}
+  frame=requestAnimationFrame(loop);
+ }
+ function pause(){running=false;if(frame)cancelAnimationFrame(frame);frame=0;last=0;}
+ function resume(){if(running||!canAnimate())return;running=true;last=0;frame=requestAnimationFrame(loop);}
+ function onResize(){if(resizePending)return;resizePending=true;try{fit();}finally{resizePending=false;}}
+ function onVisibility(){if(document.hidden)pause();else{fit();resume();}}
+ function bind(){if(observing)return;observing=true;window.addEventListener('resize',onResize);document.addEventListener('visibilitychange',onVisibility);}
+ function unbind(){if(!observing)return;observing=false;window.removeEventListener('resize',onResize);document.removeEventListener('visibilitychange',onVisibility);}
+ function stop(){pause();unbind();canvas?.remove();canvas=null;ctx=null;particles=[];width=0;height=0;}
+ function start(){
+  if(!cfg.enabled)return false;
+  if(!canvas){canvas=el('canvas');canvas.id='dw2-lt-atmosphere-canvas';canvas.dataset.dw2NoDock='true';canvas.setAttribute('aria-hidden','true');canvas.dataset.layer=cfg.layer;document.body.append(canvas);
+   try{ctx=canvas.getContext('2d',{alpha:true});}catch{}
+   if(!ctx){stop();return false;}
+  }
+  canvas.dataset.layer=cfg.layer;fit();bind();population();
+  if(canAnimate())resume();else{pause();ctx.clearRect(0,0,width,height);}
+  return true;
+ }
+ function update(){
+  if(!cfg.enabled)stop();
+  else if(!start()){cfg.enabled=false;save();notify('当前设备无法启动氛围画布。','warning');}
+  refresh();
+ }
+ function setEnabled(flag){cfg.enabled=!!flag;save();update();}
+ function selectEffect(id){if(!effects.some(x=>x[0]===id))return;const changed=id!==cfg.effect;cfg.effect=id;if(changed&&ctx){population(true);ctx.clearRect(0,0,width,height);}save();update();}
+ function setLayer(id){if(id!=='full'&&id!=='background')return;cfg.layer=id;save();update();}
+ function setParam(key,value,persist=true){
+  if(!['density','speed','opacity'].includes(key))return;
+  profile()[key]=clean(value,profile()[key]);if(persist)save();
+  if(ctx){population();if(canAnimate())resume();else{pause();ctx.clearRect(0,0,width,height);}}
+  refresh();
+ }
+ function reset(){const [density,speed,opacity]=defaults[cfg.effect];cfg.profiles[cfg.effect]={density,speed,opacity};save();update();}
+ function refresh(){
+  const check=byId('dw2-lt-atmos-enabled');if(check)check.checked=cfg.enabled;
+  if(!panel)return;
+  panel.querySelector('.dw2-lt-atmos-check').checked=cfg.enabled;
+  panel.querySelectorAll('[data-atmos-effect]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.atmosEffect===cfg.effect)));
+  panel.querySelectorAll('[data-atmos-layer]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.atmosLayer===cfg.layer)));
+  for(const key of ['density','speed','opacity']){
+   const input=panel.querySelector('[data-atmos-param="'+key+'"]'),value=profile()[key];
+   if(input.value!==String(value))input.value=String(value);
+   input.style.setProperty('--dw2-lt-atmos-percent',value+'%');panel.querySelector('[data-atmos-value="'+key+'"]').textContent=value+'%';
+  }
+ }
+ function close(){if(panel)save();panel?.remove();panel=null;}
+ function openPanel(){
+  if(panel?.isConnected){refresh();return;}close();
+  const overlay=el('div');overlay.id='dw2-lt-atmos-backdrop';overlay.dataset.dw2NoDock='true';
+  const dialog=el('section');dialog.id='dw2-lt-atmos-panel';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','氛围管理');
+  const head=el('div','dw2-lt-atmos-head'),title=el('div','dw2-lt-atmos-title');title.append(el('small','','ATMOSPHERE / DW2'),el('strong','','氛围管理'));
+  const x=el('button','dw2-lt-atmos-close','×');x.type='button';x.setAttribute('aria-label','关闭氛围管理');x.onclick=close;head.append(title,x);
+  const enabled=el('label','dw2-lt-atmos-enable'),check=el('input','dw2-lt-atmos-check');check.type='checkbox';check.onchange=()=>setEnabled(check.checked);enabled.append(el('span','','启用动态氛围'),check);
+  const grid=el('div','dw2-lt-atmos-grid');
+  for(const [id,glyph,name] of effects){const b=el('button');b.type='button';b.dataset.atmosEffect=id;b.append(el('span','dw2-lt-atmos-glyph',glyph),el('span','',name));b.onclick=()=>selectEffect(id);grid.append(b);}
+  const layers=el('div','dw2-lt-atmos-layers');for(const [id,name] of [['full','全屏飘落'],['background','仅背景']]){const b=el('button','',name);b.type='button';b.dataset.atmosLayer=id;b.onclick=()=>setLayer(id);layers.append(b);}
+  const controls=el('div','dw2-lt-atmos-controls'),line=el('div','dw2-lt-atmos-control-head');line.append(el('strong','','氛围参数'));const restore=el('button','dw2-lt-atmos-reset','恢复默认');restore.type='button';restore.onclick=reset;line.append(restore);controls.append(line);
+  for(const [key,label] of [['density','粒子密度'],['speed','飘落速度'],['opacity','特效透明度']]){
+   const row=el('label','dw2-lt-atmos-row'),value=el('span','dw2-lt-atmos-value'),input=el('input','dw2-lt-atmos-range');value.dataset.atmosValue=key;input.type='range';input.min='0';input.max='100';input.step='1';input.dataset.atmosParam=key;input.setAttribute('aria-label',label);
+   input.oninput=()=>setParam(key,Number(input.value),false);input.onchange=()=>setParam(key,Number(input.value));row.append(el('span','',label),value,input);controls.append(row);
+  }
+  dialog.append(head,enabled,grid,layers,controls);overlay.append(dialog);overlay.onclick=e=>{if(e.target===overlay)close();};overlay.onkeydown=e=>{if(e.key==='Escape')close();};
+  document.body.append(overlay);panel=overlay;refresh();
+ }
+ function shortcut(){const b=el('button','dw2-lt-tool dw2-lt-atmos-tool','❄');b.type='button';b.title='氛围管理';b.setAttribute('aria-label','打开氛围管理');b.onclick=()=>{open=false;tray.hidden=true;position();openPanel();};return b;}
+ function mountMagic(menu){let item=byId('dw2-lt-atmos-magic-entry');if(item?.parentElement===menu)return;item?.remove();item=el('div','extension_container interactable');item.id='dw2-lt-atmos-magic-entry';item.setAttribute('role','button');item.tabIndex=0;item.setAttribute('aria-label','氛围管理');const icon=el('i','fa-solid fa-snowflake');icon.setAttribute('aria-hidden','true');item.append(icon,el('span','dw2-lt-magic-label','氛围管理'));const fn=e=>{e.preventDefault();e.stopPropagation();openPanel();};item.onclick=fn;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')fn(e);};menu.append(item);}
+ function settingsBox(){const box=el('div','dw2-lt-module-box'),label=el('label','dw2-lt-switch'),check=el('input');check.type='checkbox';check.id='dw2-lt-atmos-enabled';check.checked=cfg.enabled;check.onchange=()=>setEnabled(check.checked);label.append(check,document.createTextNode(' 启用动态氛围'));const b=el('button','dw2-lt-bg-open','氛围管理');b.type='button';b.onclick=openPanel;box.append(label,b);return box;}
+ function init(){if(cfg.enabled)update();}
+ return {init,stop,close,mountMagic,settingsBox,shortcut,setEnabled};
+})();
+
 const cssEscape=s=>window.CSS?.escape?CSS.escape(s):s.replace(/[^a-zA-Z0-9_-]/g,c=>'\\'+c);
 const query=s=>{try{return document.querySelector(s)}catch{return null}};
 // Dynamic reading marks and their controls are never floating launchers.
@@ -480,7 +627,7 @@ function visual(el){const wrap=document.createElement('span');wrap.className='dw
 function render(){if(!root)return;tray.replaceChildren();
 const tool=document.createElement('button');tool.className='dw2-lt-tool';tool.type='button';tool.title='背景调节';tool.setAttribute('aria-label','打开背景调节');
 tool.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg>';
-tool.onclick=()=>{open=false;tray.hidden=true;position();background.open()};tray.append(tool,appearance.shortcut());
+tool.onclick=()=>{open=false;tray.hidden=true;position();background.open()};tray.append(tool,appearance.shortcut(),atmosphere.shortcut());
 for(const item of state.items){const b=document.createElement('button');b.className='dw2-lt-item';b.title=item.name;b.append(visual(resolve(item)));b.onclick=()=>{const el=resolve(item);if(!el){b.title='原悬浮球暂时未找到';return}open=false;tray.hidden=true;position();activate(item,el);setTimeout(sync,300)};const remove=document.createElement('span');remove.className='dw2-lt-remove';remove.textContent='×';remove.title='取出';remove.onclick=e=>{e.stopPropagation();const el=resolve(item);if(el)show(el);state.items=state.items.filter(x=>x!==item);save();render()};b.append(remove);tray.append(b)}if(!state.items.length){const hint=document.createElement('span');hint.className='dw2-lt-hint';hint.textContent='拖入悬浮球';tray.append(hint)}tray.hidden=!open;position()}
 function sync(){if(!root)return;const before=state.items.length;state.items=state.items.filter(item=>!noDock(query(item.selector)));if(before!==state.items.length)save();if(state.visible===false){restoreAll();root.style.display='none';return}root.style.display=state.minimized?'none':'';for(const el of [...hidden.keys()])if(!state.items.some(i=>resolve(i)===el))show(el);for(const item of state.items){const el=resolve(item);if(valid(el))hide(el)}render()}
 function collect(el,clicked){if(!candidate(el))return false;const target=clicked&&el.contains(clicked)?clicked:el;el=outerCandidate(el);const s=selector(el);if(!s||state.items.some(i=>i.selector===s))return false;const text=(el.getAttribute('aria-label')||el.title||el.textContent||'').trim();state.items.push({selector:s,clickSelector:selector(target),name:text.slice(0,28)||'悬浮球',glyph:(text.replace(/\s/g,'').slice(0,2)||'◦')});hide(el);save();render();ball.classList.add('dw2-lt-pulse');setTimeout(()=>ball?.classList.remove('dw2-lt-pulse'),400);return true}
@@ -490,7 +637,7 @@ function pointInDock(x,y){const r=rect(ball);return x>=r.left-30&&x<=r.right+30&
 function globalDown(e){if(noDock(e.target)){drag=null;ball?.classList.remove('dw2-lt-ready');return;}if(state.visible===false||state.minimized||!root||root.contains(e.target))return;let el=closestCandidate(e.target);if(!el){let n=e.target;while(n&&n!==document.body){const s=getComputedStyle(n),r=rect(n);if(r.width>=22&&r.width<=125&&r.height>=22&&r.height<=125&&n.closest('[data-tt-mobile-surface="free-window"]')){el=n;break}n=n.parentElement}}if(!el){drag={el:e.target,target:e.target,x:e.clientX,y:e.clientY,moved:false,fallback:true,pointerId:e.pointerId};return}drag={el,target:e.target,x:e.clientX,y:e.clientY,moved:false,pointerId:e.pointerId};}
 function globalMove(e){if(state.visible===false||state.minimized||!root)return;if(!drag||(drag.pointerId!=null&&e.pointerId!==drag.pointerId))return;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>18){drag.moved=true;if(open){open=false;tray.hidden=true;position()}}ball.classList.toggle('dw2-lt-ready',drag.moved&&pointInDock(e.clientX,e.clientY))}
 function globalUp(e){if(state.visible===false||state.minimized||!root){drag=null;ball?.classList.remove('dw2-lt-ready');return}if(!drag||(drag.pointerId!=null&&e.pointerId!==drag.pointerId))return;const d=drag;drag=null;ball.classList.remove('dw2-lt-ready');if(d.moved&&pointInDock(e.clientX,e.clientY)){const el=valid(d.el)?d.el:null;if(el){if(d.fallback){let n=el;while(n&&n!==document.body){if(candidate(n)){collect(n,d.target);break}n=n.parentElement}}else collect(el,d.target)}}}
-function position(){if(!root)return;const side=state.side==='left'?'left':'right';root.dataset.side=side;root.classList.toggle('dw2-lt-open',open);root.style.left=side==='left'?'0px':'auto';root.style.right=side==='right'?'0px':'auto';const bottom=Math.max(12,Math.min(innerHeight-58,state.y));root.style.bottom=bottom+'px';if(tray){const gap=16,handle=60,margin=12;const above=Math.max(0,innerHeight-bottom-handle-gap-margin),below=Math.max(0,bottom-gap-margin);const desired=Math.min(310,28+(state.items.length+2)*40+(state.items.length+1)*13+(state.items.length?0:36));const direction=below>=desired||below>above?'down':'up';root.dataset.expand=direction;tray.style.maxHeight=Math.max(0,Math.min(310,direction==='down'?below:above))+'px'}root.style.transform=open?'translateX(0)':side==='left'?'translateX(-48%)':'translateX(48%)'}
+function position(){if(!root)return;const side=state.side==='left'?'left':'right';root.dataset.side=side;root.classList.toggle('dw2-lt-open',open);root.style.left=side==='left'?'0px':'auto';root.style.right=side==='right'?'0px':'auto';const bottom=Math.max(12,Math.min(innerHeight-58,state.y));root.style.bottom=bottom+'px';if(tray){const gap=16,handle=60,margin=12;const above=Math.max(0,innerHeight-bottom-handle-gap-margin),below=Math.max(0,bottom-gap-margin);const desired=Math.min(310,28+(state.items.length+3)*40+(state.items.length+2)*13+(state.items.length?0:36));const direction=below>=desired||below>above?'down':'up';root.dataset.expand=direction;tray.style.maxHeight=Math.max(0,Math.min(310,direction==='down'?below:above))+'px'}root.style.transform=open?'translateX(0)':side==='left'?'translateX(-48%)':'translateX(48%)'}
 function snap(x){state.side=x<innerWidth/2?'left':'right';state.x=0;state.y=Math.max(12,Math.min(innerHeight-52,state.y));save();position()}
 function setVisible(yes){state.visible=yes;if(!yes){drag=null;ball?.classList.remove('dw2-lt-ready')}save();if(!yes){open=false;position();restoreAll();root.style.display='none'}else{sync()}updateMagicMenu()}
 function setMinimized(yes){state.minimized=!!yes;if(state.minimized){drag=null;ball?.classList.remove('dw2-lt-ready')}open=false;save();if(root){tray.hidden=true;position();root.style.display=state.minimized||state.visible===false?'none':''}updateMagicMenu()}
@@ -925,7 +1072,7 @@ function mountMagicMenu(){
  }
  // The background-tuner menu is independent of the floating collection.
  mountBgMagicMenu(menu);
- appearance.mountMagic(menu);
+ appearance.mountMagic(menu);atmosphere.mountMagic(menu);
  if(state.floorEnabled)mountFloorMagicMenu(menu);
  else document.getElementById('dw2-lt-floor-magic-entry')?.remove();
 }
@@ -948,7 +1095,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.9';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · 氛围管理 · v0.8.0';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
@@ -985,7 +1132,7 @@ function mountSettings(){
  const refresh=document.createElement('button');refresh.textContent='刷新酒馆';
  refresh.onclick=()=>{if(window.confirm('重新加载 TT 酒馆？请先保存尚未保存的修改。'))window.location.reload()};
  actions.append(update,refresh);
- body.append(versionNote,floatBox,bgBox,floorBox,appearance.settingsBox(),actions);
+ body.append(versionNote,floatBox,bgBox,floorBox,appearance.settingsBox(),atmosphere.settingsBox(),actions);
  header.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const expanded=body.style.display==='none';body.style.display=expanded?'block':'none';header.setAttribute('aria-expanded',String(expanded));arrow.classList.toggle('down',!expanded)});
  section.append(header,body);host.append(section);sortSettings();
 }
@@ -1060,7 +1207,7 @@ function setFloorEnabled(yes){
 }
 function mount(){
  mountSettings();mountMagicMenu();
- background.init();appearance.init();
+ background.init();appearance.init();atmosphere.init();
  if(state.floorEnabled)bindAutoFloorEvents();
  if(state.floatEnabled)startFloat();
  // Small menu/settings check: unlike the floating collector it does not scan chat DOM.
@@ -1068,7 +1215,8 @@ function mount(){
 }
 function unmount(){
  if(uiSyncTimer)clearInterval(uiSyncTimer);uiSyncTimer=0;
- stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();appearance.stop();appearance.close();
+ stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();appearance.stop();appearance.close();atmosphere.stop();atmosphere.close();
+ document.getElementById('dw2-lt-atmos-magic-entry')?.remove();
  document.getElementById('dw2-lt-theme-magic-entry')?.remove();
  document.getElementById('dw2-lt-magic-entry')?.remove();
  document.getElementById('dw2-lt-bg-magic-entry')?.remove();
@@ -1081,7 +1229,8 @@ window.DW2LittleThings={
  restore:()=>{state.items=[];restoreAll();save();render()},
  setFloatingEnabled:setFloatEnabled,
  setFloorEnabled:setFloorEnabled,
- setThemeEnabled:appearance.setEnabled
+ setThemeEnabled:appearance.setEnabled,
+ setAtmosphereEnabled:atmosphere.setEnabled
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();
