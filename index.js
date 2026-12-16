@@ -219,6 +219,64 @@ const appearance=(()=>{
  state.themeMode=MODES.includes(state.themeMode)?state.themeMode:'auto';
  state.themeDay=typeof state.themeDay==='string'?state.themeDay:'';
  state.themeNight=typeof state.themeNight==='string'?state.themeNight:'';
+ state.themeStrategy=state.themeStrategy==='single'?'single':'pair';
+ const defaults={day:{color:'#f5efe7',opacity:72,blur:18},night:{color:'#262426',opacity:50,blur:18}};
+ const clamp=(x,min,max)=>Math.max(min,Math.min(max,Math.round(x)));
+ function cleanProfile(p){
+  p=p&&typeof p==='object'?p:{};
+  return {color:typeof p.color==='string'&&/^#[0-9a-f]{6}$/i.test(p.color)?p.color.toLowerCase():null,
+   opacity:typeof p.opacity==='number'&&Number.isFinite(p.opacity)?clamp(p.opacity,25,100):null,
+   blur:typeof p.blur==='number'&&Number.isFinite(p.blur)?clamp(p.blur,0,36):null};
+ }
+ state.themeProfiles={day:cleanProfile(state.themeProfiles?.day),night:cleanProfile(state.themeProfiles?.night)};
+ const bridgeProps=['--dw2-lj-custom-rgb','--dw2-lj-custom-color','--dw2-lj-custom-opacity','--dw2-lj-custom-small-opacity','--dw2-lj-custom-blur'];
+ const bridgeMode='data-dw2-lj-mode';
+ function supportsBridge(){try{return getComputedStyle(document.documentElement).getPropertyValue('--dw2-lj-bridge').trim()==='1';}catch{return false;}}
+ function effectiveMode(){return state.themeMode==='auto'?(media?.matches?'night':'day'):state.themeMode;}
+ function clearBridge(){
+  const root=document.documentElement;if(!root)return;
+  if(root.hasAttribute(bridgeMode))root.removeAttribute(bridgeMode);
+  for(const key of bridgeProps)if(root.style.getPropertyValue(key))root.style.removeProperty(key);
+ }
+ function writeBridge(key,value){const style=document.documentElement.style;if(value===null){if(style.getPropertyValue(key))style.removeProperty(key);}else if(style.getPropertyValue(key)!==value)style.setProperty(key,value);}
+ function applyBridge(){
+  if(!active||!state.themeEnabled||state.themeStrategy!=='single'||!supportsBridge()){clearBridge();return false;}
+  if(state.themeMode==='auto'&&!media){clearBridge();setStatus('系统外观不可用，请手动选择日间或夜间。');return false;}
+  const root=document.documentElement,mode=effectiveMode(),p=state.themeProfiles[mode];
+  if(state.themeMode==='auto'){if(root.hasAttribute(bridgeMode))root.removeAttribute(bridgeMode);}
+  else if(root.getAttribute(bridgeMode)!==mode)root.setAttribute(bridgeMode,mode);
+  const rgb=p.color?[1,3,5].map(i=>parseInt(p.color.slice(i,i+2),16)).join(', '):null;
+  writeBridge(bridgeProps[0],rgb);writeBridge(bridgeProps[1],p.color);
+  writeBridge(bridgeProps[2],p.opacity===null?null:String(p.opacity/100));
+  writeBridge(bridgeProps[3],p.opacity===null?null:String(Math.min(100,p.opacity+12)/100));
+  writeBridge(bridgeProps[4],p.blur===null?null:p.blur+'px');
+  setStatus('单主题联动 · '+(state.themeMode==='auto'?'跟随系统 · ':'')+(mode==='day'?'日间':'夜间')+' · '+(nativeSelect()?.value||'London'));
+  return true;
+ }
+ function setStrategy(value){if(!['single','pair'].includes(value))return;state.themeStrategy=value;lastApplied='';save();clearBridge();if(state.themeEnabled){if(value==='pair'&&!hostMod)void loadHost();else apply(true);}else setStatus('模式已保存；开启主题管理后生效。');refresh();}
+ function editProfile(key,value){
+  if(!active||!state.themeEnabled||state.themeStrategy!=='single'||!supportsBridge())return;
+  const mode=effectiveMode();state.themeProfiles[mode]=cleanProfile({...state.themeProfiles[mode],[key]:value});
+  applyBridge();refreshProfile();
+ }
+ function resetProfile(){state.themeProfiles[effectiveMode()]=cleanProfile(null);save();if(state.themeEnabled)apply();refreshProfile();}
+ function refreshProfile(){
+  if(!panel)return;
+  const single=state.themeStrategy==='single',supported=supportsBridge(),mode=effectiveMode(),p=state.themeProfiles[mode],d=defaults[mode],can=state.themeEnabled&&supported&&single&&(state.themeMode!=='auto'||!!media);
+  const box=panel.querySelector('.dw2-lt-theme-material');box.hidden=!single;
+  panel.querySelector('.dw2-lt-theme-bindings').hidden=single;
+  panel.querySelectorAll('[data-theme-strategy]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeStrategy===state.themeStrategy)));
+  const label=box.querySelector('.dw2-lt-theme-material-label');label.textContent=!supported?'请先导入并选用 London V3.2 日夜调色版。':(mode==='day'?'日间':'夜间')+' · 独立记忆';
+  const color=p.color??d.color,opacity=p.opacity??d.opacity,blur=p.blur??d.blur;
+  for(const [key,value,display] of [['color',color,color.toUpperCase()],['opacity',opacity,opacity+'%'],['blur',blur,blur+' px']]){
+   const field=box.querySelector('[data-material-key="'+key+'"]');
+   if(field.value!==String(value))field.value=String(value);field.disabled=!can;
+   const out=box.querySelector('[data-material-value="'+key+'"]');if(out.textContent!==display)out.textContent=display;
+  }
+  const preview=box.querySelector('.dw2-lt-theme-preview');
+  preview.style.setProperty('--dw2-preview-color',color);preview.style.setProperty('--dw2-preview-opacity',String(opacity/100));preview.style.setProperty('--dw2-preview-blur',blur+'px');
+  box.querySelector('.dw2-lt-theme-reset').disabled=!can;
+ }
  let active=false,epoch=0,media=null,hostMod=null,loading=false,panel=null,lastApplied='',status='',applying=false,initialPending=false;
  const byId=id=>document.getElementById(id);
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -243,10 +301,17 @@ const appearance=(()=>{
    field.value=state[key];
   }
   panel.querySelectorAll('[data-theme-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeMode===state.themeMode)));
-  panel.querySelector('.dw2-lt-theme-status').textContent=status||'请选择日间与夜间主题，再开启主题管理。';
+  panel.querySelector('.dw2-lt-theme-status').textContent=status||'选择联动方式，再开启主题管理。';
+  refreshProfile();
  }
  function apply(force=false){
   if(!active||!state.themeEnabled||applying)return false;
+  if(state.themeStrategy==='single'){
+   initialPending=false;
+   if(!supportsBridge()){clearBridge();setStatus('当前主题不支持单主题联动，请选用 London V3.2；不会修改其他主题。');refresh();return false;}
+   const ok=applyBridge();refresh();return ok;
+  }
+  clearBridge();
   if(!hostMod){initialPending=true;return false;}
   const options=available();if(!options.length){initialPending=true;setStatus('等待 TT 加载主题列表…');return false;}
   initialPending=false;
@@ -275,7 +340,7 @@ const appearance=(()=>{
   setEnabled(false);setStatus('已暂停自动管理：你在 TT 中手动选择了主题。');refresh();
  }
  function stop(){
-  epoch++;active=false;loading=false;initialPending=false;lastApplied='';
+  epoch++;active=false;loading=false;initialPending=false;lastApplied='';clearBridge();
   if(media){if(media.removeEventListener)media.removeEventListener('change',onSystem);else media.removeListener?.(onSystem);}
   media=null;document.removeEventListener('visibilitychange',onVisible);
   document.removeEventListener('change',onNativeChange,true);
@@ -298,17 +363,17 @@ const appearance=(()=>{
   if(media){if(media.addEventListener)media.addEventListener('change',onSystem);else media.addListener?.(onSystem);}
   document.addEventListener('visibilitychange',onVisible);
   document.addEventListener('change',onNativeChange,true);
-  if(hostMod)apply(true);else void loadHost();
+  if(state.themeStrategy==='single')apply(true);else if(hostMod)apply(true);else void loadHost();
  }
  function setEnabled(yes){
   state.themeEnabled=!!yes;save();
-  if(yes){if(active){if(!hostMod)void loadHost();else apply(true);}else start();}
+  if(yes){if(active){if(state.themeStrategy==='single'||hostMod)apply(true);else void loadHost();}else start();}
   else{stop();setStatus('主题管理已关闭，保留当前主题与绑定设置。');}
   refresh();
  }
  function setMode(mode){if(!MODES.includes(mode))return;state.themeMode=mode;save();if(state.themeEnabled)apply(true);else setStatus('模式已保存；开启主题管理后生效。');refresh();}
  function setBinding(key,value){if(!['themeDay','themeNight'].includes(key))return;if(value&&!available().some(o=>o.value===value))return;state[key]=value;save();if(state.themeEnabled)apply(true);refresh();}
- function close(){panel?.remove();panel=null;}
+ function close(){if(panel)save();panel?.remove();panel=null;}
  function openPanel(){
   if(panel?.isConnected){refresh();return;}
   close();
@@ -318,20 +383,35 @@ const appearance=(()=>{
   title.append(el('small','','APPEARANCE / DW2'),el('strong','','外观管理'));
   const x=el('button','dw2-lt-theme-close','×');x.type='button';x.setAttribute('aria-label','关闭外观管理');x.onclick=close;head.append(title,x);
   const enabled=el('label','dw2-lt-theme-enabled-row'),check=el('input','dw2-lt-theme-enable');check.type='checkbox';check.checked=state.themeEnabled;check.onchange=()=>setEnabled(check.checked);enabled.append(el('span','','启用主题管理'),check);
+  const strategy=el('div','dw2-lt-theme-strategy');
+  for(const [value,label] of [['single','单主题调色'],['pair','双主题配对']]){const b=el('button','',label);b.type='button';b.dataset.themeStrategy=value;b.onclick=()=>setStrategy(value);strategy.append(b);}
   const modes=el('div','dw2-lt-theme-modes');
   for(const [mode,label] of [['day','☼ 日间'],['night','☾ 夜间'],['auto','跟随系统']]){const btn=el('button','',label);btn.type='button';btn.dataset.themeMode=mode;btn.onclick=()=>setMode(mode);modes.append(btn);}
   const bindings=el('div','dw2-lt-theme-bindings');
   for(const [key,cls,label] of [['themeDay','dw2-lt-theme-day','日间绑定主题'],['themeNight','dw2-lt-theme-night','夜间绑定主题']]){const row=el('label'),field=el('select',cls);field.setAttribute('aria-label',label);field.onchange=()=>setBinding(key,field.value);row.append(el('span','',label),field);bindings.append(row);}
+  const material=el('section','dw2-lt-theme-material'),materialHead=el('div','dw2-lt-theme-material-head');
+  const materialTitle=el('div');materialTitle.append(el('strong','','玻璃材质'),el('small','dw2-lt-theme-material-label',''));
+  const reset=el('button','dw2-lt-theme-reset','恢复默认');reset.type='button';reset.onclick=resetProfile;materialHead.append(materialTitle,reset);material.append(materialHead);
+  const preview=el('div','dw2-lt-theme-preview');preview.append(el('span','','LONDON / GLASS'),el('strong','','材质预览'));material.append(preview);
+  for(const [key,label,type,min,max] of [['color','玻璃底色','color',0,0],['opacity','底色浓度','range',25,100],['blur','背景模糊','range',0,36]]){
+   const row=el('label','dw2-lt-theme-material-row'),caption=el('span','',label),output=el('span','dw2-lt-theme-value',''),field=el('input','dw2-lt-theme-material-input');
+   output.dataset.materialValue=key;field.dataset.materialKey=key;field.type=type;field.setAttribute('aria-label',label);
+   if(type==='range'){field.min=String(min);field.max=String(max);field.step='1';}
+   field.oninput=()=>editProfile(key,type==='color'?field.value:Number(field.value));
+   field.onchange=()=>{editProfile(key,type==='color'?field.value:Number(field.value));save();};
+   row.append(caption,output,field);material.append(row);
+  }
+  const hint=el('p','dw2-lt-theme-help','仅调整支持联动的功能面板。底色浓度越低越透；日间建议浅色、夜间建议深色，文字配色不随自定义底色改变。');material.append(hint);
   const current=el('p','dw2-lt-theme-current'),message=el('p','dw2-lt-theme-status');message.setAttribute('role','status');
-  const help=el('p','dw2-lt-theme-help','使用 TT 原生全局主题。角色/聊天专属绑定优先；手动选择 TT 主题会暂停自动管理。纯 CSS 双态主题仍由系统外观决定。');
-  dialog.append(head,enabled,modes,bindings,current,message,help);overlay.append(dialog);
+  const help=el('p','dw2-lt-theme-help','双主题配对使用 TT 原生全局主题，角色/聊天绑定优先。单主题调色仅支持声明联动的主题。手动选择 TT 主题会暂停管理。');
+  dialog.append(head,enabled,strategy,modes,bindings,material,current,message,help);overlay.append(dialog);
   overlay.onclick=e=>{if(e.target===overlay)close();};overlay.onkeydown=e=>{if(e.key==='Escape')close();};
   document.body.append(overlay);panel=overlay;refresh();
  }
  function shortcut(){const mode=state.themeEnabled?state.themeMode:'auto',b=el('button','dw2-lt-tool dw2-lt-theme-tool',mode==='day'?'☼':mode==='night'?'☾':'◐');b.type='button';b.title='外观管理 · 日夜主题';b.setAttribute('aria-label','打开外观管理');b.onclick=()=>{open=false;tray.hidden=true;position();openPanel();};return b;}
  function mountMagic(menu){let item=byId('dw2-lt-theme-magic-entry');if(item?.parentElement===menu)return;item?.remove();item=el('div','extension_container interactable');item.id='dw2-lt-theme-magic-entry';item.setAttribute('role','button');item.tabIndex=0;item.setAttribute('aria-label','外观管理');const icon=el('i','fa-solid fa-circle-half-stroke');icon.setAttribute('aria-hidden','true');item.append(icon,el('span','dw2-lt-magic-label','外观管理'));const fn=e=>{e.preventDefault();e.stopPropagation();openPanel();};item.onclick=fn;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')fn(e);};menu.append(item);}
  function settingsBox(){const box=el('div','dw2-lt-module-box'),label=el('label','dw2-lt-switch'),check=el('input');check.type='checkbox';check.id='dw2-lt-theme-enabled';check.checked=state.themeEnabled;check.onchange=()=>setEnabled(check.checked);label.append(check,document.createTextNode(' 启用主题管理'));const btn=el('button','dw2-lt-bg-open','外观管理');btn.type='button';btn.onclick=openPanel;box.append(label,btn);return box;}
- function tick(){if(active&&initialPending&&hostMod&&available().length)apply();if(panel?.isConnected)refresh();}
+ function tick(){if(active&&state.themeStrategy==='single'){if(supportsBridge())applyBridge();else{clearBridge();setStatus('当前主题不支持单主题联动，请选用 London V3.2。');}}else if(active&&initialPending&&hostMod&&available().length)apply();if(panel?.isConnected)refresh();}
  function init(){if(state.themeEnabled)start();}
  return {init,stop,close,open:openPanel,mountMagic,settingsBox,shortcut,tick,setEnabled};
 })();
@@ -830,7 +910,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.6';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.7';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';

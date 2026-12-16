@@ -734,3 +734,24 @@
 #dw2-lt-theme-panel p{margin:0!important;font-size:11px!important;overflow-wrap:anywhere}
 #dw2-lt-theme-panel .dw2-lt-theme-current,#dw2-lt-theme-panel .dw2-lt-theme-help{opacity:.72}
 #dw2-lt-theme-panel .dw2-lt-theme-status{min-height:17px}
+
+
+/* v0.7.7 | theme material bridge, only for themes declaring support. */
+#dw2-lt-theme-panel [hidden]{display:none!important}
+#dw2-lt-theme-panel .dw2-lt-theme-strategy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#dw2-lt-theme-panel .dw2-lt-theme-strategy button{min-height:34px!important;padding:5px 3px!important;border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;border-radius:7px!important;background:transparent!important;cursor:pointer}
+#dw2-lt-theme-panel .dw2-lt-theme-strategy button[aria-pressed=true]{background:color-mix(in srgb,currentColor 15%,transparent)!important;border-color:color-mix(in srgb,currentColor 45%,transparent)!important}
+#dw2-lt-theme-panel .dw2-lt-theme-material{display:grid;gap:11px;min-width:0;padding-top:10px;border-top:1px solid color-mix(in srgb,currentColor 15%,transparent)}
+#dw2-lt-theme-panel .dw2-lt-theme-material-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#dw2-lt-theme-panel .dw2-lt-theme-material-head>div{display:grid;gap:1px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-theme-material-label{font-size:10px;opacity:.72}
+#dw2-lt-theme-panel .dw2-lt-theme-reset{padding:4px 8px!important;min-height:29px!important;background:transparent!important;border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;border-radius:6px!important;font-size:11px!important}
+#dw2-lt-theme-panel .dw2-lt-theme-preview{position:relative;isolation:isolate;overflow:hidden;display:grid;gap:3px;padding:10px 14px;border-radius:9px;background:linear-gradient(125deg,#5b7487,#b3a4a3 43%,#bea994 70%,#4d4e63);color:#f7f2ed!important;min-height:47px}
+#dw2-lt-theme-panel .dw2-lt-theme-preview:before{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--dw2-preview-color,#262426) calc(var(--dw2-preview-opacity,.5)*100%),transparent);backdrop-filter:blur(var(--dw2-preview-blur,18px));-webkit-backdrop-filter:blur(var(--dw2-preview-blur,18px))}
+#dw2-lt-theme-panel .dw2-lt-theme-preview>span{font:400 9px/1.4 Georgia,serif;letter-spacing:.16em;text-shadow:0 1px 3px #0009}
+#dw2-lt-theme-panel .dw2-lt-theme-preview>strong{font-weight:500;text-shadow:0 1px 3px #0009}
+#dw2-lt-theme-panel .dw2-lt-theme-material-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;font-size:12px}
+#dw2-lt-theme-panel .dw2-lt-theme-value{font:400 11px/1.4 system-ui,sans-serif;opacity:.76;font-variant-numeric:tabular-nums}
+#dw2-lt-theme-panel input[type=range].dw2-lt-theme-material-input{grid-column:1/-1;width:100%!important;min-width:0!important;margin:0!important;accent-color:var(--SmartThemeQuoteColor,#a69aab);height:27px!important}
+#dw2-lt-theme-panel input[type=color].dw2-lt-theme-material-input{grid-column:1/-1;box-sizing:border-box!important;display:block;width:100%!important;height:34px!important;padding:2px!important;margin:0!important;border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;background:transparent!important;border-radius:7px!important;cursor:pointer}
+#dw2-lt-theme-panel .dw2-lt-theme-material :disabled{opacity:.5!important}
