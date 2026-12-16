@@ -945,7 +945,8 @@
 #dw2-lt-theme-panel .dw2-lt-studio-image{min-width:0}
 #dw2-lt-theme-panel .dw2-lt-studio-preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;margin:4px 0}
 #dw2-lt-theme-panel .dw2-lt-studio-preview{padding:12px;border-radius:7px;background:color-mix(in srgb,currentColor 5%,transparent);display:grid;gap:8px;min-width:0}
-#dw2-lt-theme-panel .dw2-lt-studio-preview q,#dw2-lt-theme-panel .dw2-lt-studio-preview em{display:block;width:fit-content;max-width:100%;overflow-wrap:anywhere}
+#dw2-lt-theme-panel .dw2-lt-studio-preview>p{margin:0!important;padding:0!important;line-height:inherit!important;letter-spacing:inherit!important;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-preview q,#dw2-lt-theme-panel .dw2-lt-studio-preview em{display:inline!important;width:auto;max-width:100%;overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 
 /* Opt-in runtime overrides. No rewrite of message HTML, no regex over stored chats. */
 html[data-dw2-studio-bg="1"] body :is(#bg1,#bg2){background-image:var(--dw2-studio-bg)!important}
