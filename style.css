@@ -707,3 +707,30 @@
  font-size:11px;line-height:1.78;
 }
 #dw2-lt-floor-panel .dw2-lt-floor-inspector-result:empty{display:none;}
+
+
+/* v0.7.6 · independent appearance manager, follows TT palette. */
+#extensionsMenu #dw2-lt-theme-magic-entry{display:flex;align-items:center;gap:12px;min-height:34px;cursor:pointer}
+#extensionsMenu #dw2-lt-theme-magic-entry>i{width:24px;text-align:center;flex:none;opacity:.8}
+#dw2-lt-tray .dw2-lt-theme-tool{font:400 23px/1 Georgia,serif!important}
+#dw2-lt-theme-backdrop{position:fixed!important;inset:0!important;z-index:2147483400!important;display:grid!important;place-items:center!important;padding:14px!important;box-sizing:border-box!important;background:rgba(0,0,0,.28)!important;overscroll-behavior:contain}
+#dw2-lt-theme-panel{box-sizing:border-box!important;width:min(360px,100%)!important;max-height:calc(100dvh - 40px)!important;overflow:auto!important;padding:17px!important;border:0!important;border-radius:20px!important;color:var(--SmartThemeBodyColor,#eee6df)!important;background:var(--SmartThemeBlurTintColor,#343038)!important;box-shadow:inset 0 .7px 0 rgba(255,255,255,.33),inset 0 -1px 1px rgba(255,255,255,.07),0 12px 32px rgba(0,0,0,.27)!important;font:400 13px/1.55 'Noto Serif SC','Songti SC',serif!important;display:flex!important;flex-direction:column!important;gap:13px!important}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+ #dw2-lt-theme-panel{background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#343038) 76%,var(--SmartThemeBodyColor,#eee6df) 7%)!important;-webkit-backdrop-filter:blur(18px) saturate(115%)!important;backdrop-filter:blur(18px) saturate(115%)!important}
+}
+#dw2-lt-theme-panel .dw2-lt-theme-head{display:flex;align-items:center;justify-content:space-between}
+#dw2-lt-theme-panel .dw2-lt-theme-title{display:flex;flex-direction:column;gap:2px}
+#dw2-lt-theme-panel .dw2-lt-theme-title small{font:400 9px/1.5 Georgia,serif;letter-spacing:.16em;opacity:.65}
+#dw2-lt-theme-panel .dw2-lt-theme-title strong{font:500 19px/1.4 'Noto Serif SC','Songti SC',serif}
+#dw2-lt-theme-panel button,#dw2-lt-theme-panel select{box-sizing:border-box!important;font:inherit!important;color:inherit!important;margin:0!important;min-width:0!important}
+#dw2-lt-theme-panel .dw2-lt-theme-close{font-size:23px!important;line-height:1!important;min-width:34px!important;height:34px!important;border:0!important;background:none!important;padding:0!important}
+#dw2-lt-theme-panel .dw2-lt-theme-enabled-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#dw2-lt-theme-panel .dw2-lt-theme-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#dw2-lt-theme-panel .dw2-lt-theme-modes button{min-height:36px!important;padding:6px 3px!important;border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;border-radius:7px!important;background:transparent!important;cursor:pointer}
+#dw2-lt-theme-panel .dw2-lt-theme-modes button[aria-pressed=true]{background:color-mix(in srgb,currentColor 15%,transparent)!important;border-color:color-mix(in srgb,currentColor 45%,transparent)!important}
+#dw2-lt-theme-panel .dw2-lt-theme-bindings{display:grid;gap:10px}
+#dw2-lt-theme-panel .dw2-lt-theme-bindings label{display:grid;gap:4px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-theme-bindings select{width:100%!important;min-height:36px!important;padding:6px 8px!important;background:color-mix(in srgb,currentColor 7%,transparent)!important;border:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;border-radius:7px!important}
+#dw2-lt-theme-panel p{margin:0!important;font-size:11px!important;overflow-wrap:anywhere}
+#dw2-lt-theme-panel .dw2-lt-theme-current,#dw2-lt-theme-panel .dw2-lt-theme-help{opacity:.72}
+#dw2-lt-theme-panel .dw2-lt-theme-status{min-height:17px}

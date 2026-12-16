@@ -208,6 +208,134 @@ const background=(()=>{
  return {init,enable,disable,open:openPanel,stop,isActive:()=>active};
 })();
 
+
+// ============================================================
+// Appearance manager: use TT's global fallback theme API.
+// Chat/character bindings retain native priority. Opt-in, event driven.
+// ============================================================
+const appearance=(()=>{
+ const MODES=['day','night','auto'];
+ state.themeEnabled=state.themeEnabled===true;
+ state.themeMode=MODES.includes(state.themeMode)?state.themeMode:'auto';
+ state.themeDay=typeof state.themeDay==='string'?state.themeDay:'';
+ state.themeNight=typeof state.themeNight==='string'?state.themeNight:'';
+ let active=false,epoch=0,media=null,hostMod=null,loading=false,panel=null,lastApplied='',status='',applying=false,initialPending=false;
+ const byId=id=>document.getElementById(id);
+ const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+ const nativeSelect=()=>byId('themes');
+ const available=()=>Array.from(nativeSelect()?.options||[]).filter(o=>o.value&&!o.disabled).map(o=>({value:o.value,label:o.textContent||o.value}));
+ function target(mode,day,night,dark){return mode==='auto'?(dark?night:day):mode==='day'?day:night;}
+ function currentTarget(){return target(state.themeMode,state.themeDay,state.themeNight,!!media?.matches);}
+ function setStatus(text){status=text;const field=panel?.querySelector('.dw2-lt-theme-status');if(field&&field.textContent!==text)field.textContent=text;}
+ function refresh(){
+  const check=byId('dw2-lt-theme-enabled');if(check)check.checked=state.themeEnabled;
+  if(!panel)return;
+  const check2=panel.querySelector('.dw2-lt-theme-enable');check2.checked=state.themeEnabled;
+  const native=nativeSelect();
+  const info=panel.querySelector('.dw2-lt-theme-current');
+  info.textContent='当前 TT 主题：'+(native?.value||'尚未读取');
+  const values=available();
+  for(const [key,sel] of [['themeDay','.dw2-lt-theme-day'],['themeNight','.dw2-lt-theme-night']]){
+   const field=panel.querySelector(sel),items=[['','请选择已安装的主题'],...values.map(o=>[o.value,o.label])];
+   if(state[key]&&!values.some(o=>o.value===state[key]))items.push([state[key],state[key]+'（已不可用）']);
+   const signature=JSON.stringify(items);
+   if(field.dataset.signature!==signature){field.replaceChildren(...items.map(([v,l])=>{const o=el('option','',l);o.value=v;return o;}));field.dataset.signature=signature;}
+   field.value=state[key];
+  }
+  panel.querySelectorAll('[data-theme-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeMode===state.themeMode)));
+  panel.querySelector('.dw2-lt-theme-status').textContent=status||'请选择日间与夜间主题，再开启主题管理。';
+ }
+ function apply(force=false){
+  if(!active||!state.themeEnabled||applying)return false;
+  if(!hostMod){initialPending=true;return false;}
+  const options=available();if(!options.length){initialPending=true;setStatus('等待 TT 加载主题列表…');return false;}
+  initialPending=false;
+  if(typeof hostMod.applyGlobalTheme!=='function'){setStatus('此 TT 版本未提供原生全局主题接口，未更改主题。');return false;}
+  if(state.themeMode==='auto'&&!media){setStatus('此设备无法读取系统外观，请选择日间或夜间。');return false;}
+  const name=currentTarget();if(!name){setStatus('请先绑定当前模式的主题。');return false;}
+  if(!options.some(o=>o.value===name)){setStatus('绑定主题已不存在，请重新选择：'+name);return false;}
+  const pu=hostMod.power_user;
+  if(!force&&lastApplied===name&&pu?.theme_fallback===name){refresh();return true;}
+  try{
+   applying=true;
+   // This API updates fallback and lets TT resolve chat/entity bindings.
+   if(pu?.theme_fallback!==name)hostMod.applyGlobalTheme(name);
+   lastApplied=name;
+   const actual=pu?.theme||nativeSelect()?.value||'';
+   setStatus((state.themeMode==='auto'?'跟随系统 · '+(media?.matches?'夜间':'日间'):state.themeMode==='day'?'日间':'夜间')+' · '+name+(actual&&actual!==name?'；当前聊天/角色绑定优先：'+actual:''));
+   refresh();return true;
+  }catch(e){setStatus('切换失败：'+String(e?.message||e));return false;}
+  finally{applying=false;}
+ }
+ function onSystem(){if(active&&state.themeMode==='auto')apply();}
+ function onVisible(){if(active&&!document.hidden&&state.themeMode==='auto')apply();}
+ function onNativeChange(e){
+  // A genuine manual choice in TT takes precedence over automation.
+  if(!active||applying||!e.isTrusted||e.target!==nativeSelect())return;
+  setEnabled(false);setStatus('已暂停自动管理：你在 TT 中手动选择了主题。');refresh();
+ }
+ function stop(){
+  epoch++;active=false;loading=false;initialPending=false;lastApplied='';
+  if(media){if(media.removeEventListener)media.removeEventListener('change',onSystem);else media.removeListener?.(onSystem);}
+  media=null;document.removeEventListener('visibilitychange',onVisible);
+  document.removeEventListener('change',onNativeChange,true);
+ }
+ async function loadHost(){
+  if(loading||!active||hostMod)return;
+  loading=true;const token=epoch;
+  try{
+   await (window.__TAURITAVERN__?.ready??window.__TAURITAVERN_MAIN_READY__);
+   if(!active||token!==epoch)return;
+   const mod=await import('/scripts/power-user.js');
+   if(!active||token!==epoch)return;
+   hostMod=mod;apply(true);
+  }catch(e){if(active&&token===epoch){initialPending=false;setStatus('无法连接 TT 主题接口：'+String(e?.message||e));}}
+  finally{if(token===epoch)loading=false;}
+ }
+ function start(){
+  if(active)return;active=true;epoch++;lastApplied='';initialPending=true;
+  try{media=window.matchMedia?.('(prefers-color-scheme: dark)')||null;}catch{media=null;}
+  if(media){if(media.addEventListener)media.addEventListener('change',onSystem);else media.addListener?.(onSystem);}
+  document.addEventListener('visibilitychange',onVisible);
+  document.addEventListener('change',onNativeChange,true);
+  if(hostMod)apply(true);else void loadHost();
+ }
+ function setEnabled(yes){
+  state.themeEnabled=!!yes;save();
+  if(yes){if(active){if(!hostMod)void loadHost();else apply(true);}else start();}
+  else{stop();setStatus('主题管理已关闭，保留当前主题与绑定设置。');}
+  refresh();
+ }
+ function setMode(mode){if(!MODES.includes(mode))return;state.themeMode=mode;save();if(state.themeEnabled)apply(true);else setStatus('模式已保存；开启主题管理后生效。');refresh();}
+ function setBinding(key,value){if(!['themeDay','themeNight'].includes(key))return;if(value&&!available().some(o=>o.value===value))return;state[key]=value;save();if(state.themeEnabled)apply(true);refresh();}
+ function close(){panel?.remove();panel=null;}
+ function openPanel(){
+  if(panel?.isConnected){refresh();return;}
+  close();
+  const overlay=el('div');overlay.id='dw2-lt-theme-backdrop';overlay.dataset.dw2NoDock='true';
+  const dialog=el('section');dialog.id='dw2-lt-theme-panel';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','外观管理');
+  const head=el('div','dw2-lt-theme-head'),title=el('div','dw2-lt-theme-title');
+  title.append(el('small','','APPEARANCE / DW2'),el('strong','','外观管理'));
+  const x=el('button','dw2-lt-theme-close','×');x.type='button';x.setAttribute('aria-label','关闭外观管理');x.onclick=close;head.append(title,x);
+  const enabled=el('label','dw2-lt-theme-enabled-row'),check=el('input','dw2-lt-theme-enable');check.type='checkbox';check.checked=state.themeEnabled;check.onchange=()=>setEnabled(check.checked);enabled.append(el('span','','启用主题管理'),check);
+  const modes=el('div','dw2-lt-theme-modes');
+  for(const [mode,label] of [['day','☼ 日间'],['night','☾ 夜间'],['auto','跟随系统']]){const btn=el('button','',label);btn.type='button';btn.dataset.themeMode=mode;btn.onclick=()=>setMode(mode);modes.append(btn);}
+  const bindings=el('div','dw2-lt-theme-bindings');
+  for(const [key,cls,label] of [['themeDay','dw2-lt-theme-day','日间绑定主题'],['themeNight','dw2-lt-theme-night','夜间绑定主题']]){const row=el('label'),field=el('select',cls);field.setAttribute('aria-label',label);field.onchange=()=>setBinding(key,field.value);row.append(el('span','',label),field);bindings.append(row);}
+  const current=el('p','dw2-lt-theme-current'),message=el('p','dw2-lt-theme-status');message.setAttribute('role','status');
+  const help=el('p','dw2-lt-theme-help','使用 TT 原生全局主题。角色/聊天专属绑定优先；手动选择 TT 主题会暂停自动管理。纯 CSS 双态主题仍由系统外观决定。');
+  dialog.append(head,enabled,modes,bindings,current,message,help);overlay.append(dialog);
+  overlay.onclick=e=>{if(e.target===overlay)close();};overlay.onkeydown=e=>{if(e.key==='Escape')close();};
+  document.body.append(overlay);panel=overlay;refresh();
+ }
+ function shortcut(){const mode=state.themeEnabled?state.themeMode:'auto',b=el('button','dw2-lt-tool dw2-lt-theme-tool',mode==='day'?'☼':mode==='night'?'☾':'◐');b.type='button';b.title='外观管理 · 日夜主题';b.setAttribute('aria-label','打开外观管理');b.onclick=()=>{open=false;tray.hidden=true;position();openPanel();};return b;}
+ function mountMagic(menu){let item=byId('dw2-lt-theme-magic-entry');if(item?.parentElement===menu)return;item?.remove();item=el('div','extension_container interactable');item.id='dw2-lt-theme-magic-entry';item.setAttribute('role','button');item.tabIndex=0;item.setAttribute('aria-label','外观管理');const icon=el('i','fa-solid fa-circle-half-stroke');icon.setAttribute('aria-hidden','true');item.append(icon,el('span','dw2-lt-magic-label','外观管理'));const fn=e=>{e.preventDefault();e.stopPropagation();openPanel();};item.onclick=fn;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')fn(e);};menu.append(item);}
+ function settingsBox(){const box=el('div','dw2-lt-module-box'),label=el('label','dw2-lt-switch'),check=el('input');check.type='checkbox';check.id='dw2-lt-theme-enabled';check.checked=state.themeEnabled;check.onchange=()=>setEnabled(check.checked);label.append(check,document.createTextNode(' 启用主题管理'));const btn=el('button','dw2-lt-bg-open','外观管理');btn.type='button';btn.onclick=openPanel;box.append(label,btn);return box;}
+ function tick(){if(active&&initialPending&&hostMod&&available().length)apply();if(panel?.isConnected)refresh();}
+ function init(){if(state.themeEnabled)start();}
+ return {init,stop,close,open:openPanel,mountMagic,settingsBox,shortcut,tick,setEnabled};
+})();
+
 const cssEscape=s=>window.CSS?.escape?CSS.escape(s):s.replace(/[^a-zA-Z0-9_-]/g,c=>'\\'+c);
 const query=s=>{try{return document.querySelector(s)}catch{return null}};
 // Dynamic reading marks and their controls are never floating launchers.
@@ -234,7 +362,7 @@ function visual(el){const wrap=document.createElement('span');wrap.className='dw
 function render(){if(!root)return;tray.replaceChildren();
 const tool=document.createElement('button');tool.className='dw2-lt-tool';tool.type='button';tool.title='背景调节';tool.setAttribute('aria-label','打开背景调节');
 tool.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg>';
-tool.onclick=()=>{open=false;tray.hidden=true;position();background.open()};tray.append(tool);
+tool.onclick=()=>{open=false;tray.hidden=true;position();background.open()};tray.append(tool,appearance.shortcut());
 for(const item of state.items){const b=document.createElement('button');b.className='dw2-lt-item';b.title=item.name;b.append(visual(resolve(item)));b.onclick=()=>{const el=resolve(item);if(!el){b.title='原悬浮球暂时未找到';return}open=false;tray.hidden=true;position();activate(item,el);setTimeout(sync,300)};const remove=document.createElement('span');remove.className='dw2-lt-remove';remove.textContent='×';remove.title='取出';remove.onclick=e=>{e.stopPropagation();const el=resolve(item);if(el)show(el);state.items=state.items.filter(x=>x!==item);save();render()};b.append(remove);tray.append(b)}if(!state.items.length){const hint=document.createElement('span');hint.className='dw2-lt-hint';hint.textContent='拖入悬浮球';tray.append(hint)}tray.hidden=!open;position()}
 function sync(){if(!root)return;const before=state.items.length;state.items=state.items.filter(item=>!noDock(query(item.selector)));if(before!==state.items.length)save();if(state.visible===false){restoreAll();root.style.display='none';return}root.style.display=state.minimized?'none':'';for(const el of [...hidden.keys()])if(!state.items.some(i=>resolve(i)===el))show(el);for(const item of state.items){const el=resolve(item);if(valid(el))hide(el)}render()}
 function collect(el,clicked){if(!candidate(el))return false;const target=clicked&&el.contains(clicked)?clicked:el;el=outerCandidate(el);const s=selector(el);if(!s||state.items.some(i=>i.selector===s))return false;const text=(el.getAttribute('aria-label')||el.title||el.textContent||'').trim();state.items.push({selector:s,clickSelector:selector(target),name:text.slice(0,28)||'悬浮球',glyph:(text.replace(/\s/g,'').slice(0,2)||'◦')});hide(el);save();render();ball.classList.add('dw2-lt-pulse');setTimeout(()=>ball?.classList.remove('dw2-lt-pulse'),400);return true}
@@ -244,7 +372,7 @@ function pointInDock(x,y){const r=rect(ball);return x>=r.left-30&&x<=r.right+30&
 function globalDown(e){if(noDock(e.target)){drag=null;ball?.classList.remove('dw2-lt-ready');return;}if(state.visible===false||state.minimized||!root||root.contains(e.target))return;let el=closestCandidate(e.target);if(!el){let n=e.target;while(n&&n!==document.body){const s=getComputedStyle(n),r=rect(n);if(r.width>=22&&r.width<=125&&r.height>=22&&r.height<=125&&n.closest('[data-tt-mobile-surface="free-window"]')){el=n;break}n=n.parentElement}}if(!el){drag={el:e.target,target:e.target,x:e.clientX,y:e.clientY,moved:false,fallback:true,pointerId:e.pointerId};return}drag={el,target:e.target,x:e.clientX,y:e.clientY,moved:false,pointerId:e.pointerId};}
 function globalMove(e){if(state.visible===false||state.minimized||!root)return;if(!drag||(drag.pointerId!=null&&e.pointerId!==drag.pointerId))return;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>18){drag.moved=true;if(open){open=false;tray.hidden=true;position()}}ball.classList.toggle('dw2-lt-ready',drag.moved&&pointInDock(e.clientX,e.clientY))}
 function globalUp(e){if(state.visible===false||state.minimized||!root){drag=null;ball?.classList.remove('dw2-lt-ready');return}if(!drag||(drag.pointerId!=null&&e.pointerId!==drag.pointerId))return;const d=drag;drag=null;ball.classList.remove('dw2-lt-ready');if(d.moved&&pointInDock(e.clientX,e.clientY)){const el=valid(d.el)?d.el:null;if(el){if(d.fallback){let n=el;while(n&&n!==document.body){if(candidate(n)){collect(n,d.target);break}n=n.parentElement}}else collect(el,d.target)}}}
-function position(){if(!root)return;const side=state.side==='left'?'left':'right';root.dataset.side=side;root.classList.toggle('dw2-lt-open',open);root.style.left=side==='left'?'0px':'auto';root.style.right=side==='right'?'0px':'auto';const bottom=Math.max(12,Math.min(innerHeight-58,state.y));root.style.bottom=bottom+'px';if(tray){const gap=16,handle=60,margin=12;const above=Math.max(0,innerHeight-bottom-handle-gap-margin),below=Math.max(0,bottom-gap-margin);const desired=Math.min(310,28+(state.items.length+1)*40+state.items.length*13+(state.items.length?0:36));const direction=below>=desired||below>above?'down':'up';root.dataset.expand=direction;tray.style.maxHeight=Math.max(0,Math.min(310,direction==='down'?below:above))+'px'}root.style.transform=open?'translateX(0)':side==='left'?'translateX(-48%)':'translateX(48%)'}
+function position(){if(!root)return;const side=state.side==='left'?'left':'right';root.dataset.side=side;root.classList.toggle('dw2-lt-open',open);root.style.left=side==='left'?'0px':'auto';root.style.right=side==='right'?'0px':'auto';const bottom=Math.max(12,Math.min(innerHeight-58,state.y));root.style.bottom=bottom+'px';if(tray){const gap=16,handle=60,margin=12;const above=Math.max(0,innerHeight-bottom-handle-gap-margin),below=Math.max(0,bottom-gap-margin);const desired=Math.min(310,28+(state.items.length+2)*40+(state.items.length+1)*13+(state.items.length?0:36));const direction=below>=desired||below>above?'down':'up';root.dataset.expand=direction;tray.style.maxHeight=Math.max(0,Math.min(310,direction==='down'?below:above))+'px'}root.style.transform=open?'translateX(0)':side==='left'?'translateX(-48%)':'translateX(48%)'}
 function snap(x){state.side=x<innerWidth/2?'left':'right';state.x=0;state.y=Math.max(12,Math.min(innerHeight-52,state.y));save();position()}
 function setVisible(yes){state.visible=yes;if(!yes){drag=null;ball?.classList.remove('dw2-lt-ready')}save();if(!yes){open=false;position();restoreAll();root.style.display='none'}else{sync()}updateMagicMenu()}
 function setMinimized(yes){state.minimized=!!yes;if(state.minimized){drag=null;ball?.classList.remove('dw2-lt-ready')}open=false;save();if(root){tray.hidden=true;position();root.style.display=state.minimized||state.visible===false?'none':''}updateMagicMenu()}
@@ -679,6 +807,7 @@ function mountMagicMenu(){
  }
  // The background-tuner menu is independent of the floating collection.
  mountBgMagicMenu(menu);
+ appearance.mountMagic(menu);
  if(state.floorEnabled)mountFloorMagicMenu(menu);
  else document.getElementById('dw2-lt-floor-magic-entry')?.remove();
 }
@@ -701,7 +830,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · v0.7.5';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观管理 · v0.7.6';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
@@ -738,7 +867,7 @@ function mountSettings(){
  const refresh=document.createElement('button');refresh.textContent='刷新酒馆';
  refresh.onclick=()=>{if(window.confirm('重新加载 TT 酒馆？请先保存尚未保存的修改。'))window.location.reload()};
  actions.append(update,refresh);
- body.append(versionNote,floatBox,bgBox,floorBox,actions);
+ body.append(versionNote,floatBox,bgBox,floorBox,appearance.settingsBox(),actions);
  header.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const expanded=body.style.display==='none';body.style.display=expanded?'block':'none';header.setAttribute('aria-expanded',String(expanded));arrow.classList.toggle('down',!expanded)});
  section.append(header,body);host.append(section);sortSettings();
 }
@@ -813,15 +942,16 @@ function setFloorEnabled(yes){
 }
 function mount(){
  mountSettings();mountMagicMenu();
- background.init();
+ background.init();appearance.init();
  if(state.floorEnabled)bindAutoFloorEvents();
  if(state.floatEnabled)startFloat();
  // Small menu/settings check: unlike the floating collector it does not scan chat DOM.
- if(!uiSyncTimer)uiSyncTimer=setInterval(()=>{mountSettings();mountMagicMenu()},3000);
+ if(!uiSyncTimer)uiSyncTimer=setInterval(()=>{mountSettings();mountMagicMenu();appearance.tick()},3000);
 }
 function unmount(){
  if(uiSyncTimer)clearInterval(uiSyncTimer);uiSyncTimer=0;
- stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();
+ stopFloat();unbindAutoFloorEvents();closeFloorPanel();background.stop();appearance.stop();appearance.close();
+ document.getElementById('dw2-lt-theme-magic-entry')?.remove();
  document.getElementById('dw2-lt-magic-entry')?.remove();
  document.getElementById('dw2-lt-bg-magic-entry')?.remove();
  document.getElementById('dw2-lt-floor-magic-entry')?.remove();
@@ -832,7 +962,8 @@ window.DW2LittleThings={
  detect:()=>candidates().map(el=>({selector:selector(el),rect:rect(el).toJSON?.()})),
  restore:()=>{state.items=[];restoreAll();save();render()},
  setFloatingEnabled:setFloatEnabled,
- setFloorEnabled:setFloorEnabled
+ setFloorEnabled:setFloorEnabled,
+ setThemeEnabled:appearance.setEnabled
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();
