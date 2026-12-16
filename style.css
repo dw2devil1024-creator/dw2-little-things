@@ -986,3 +986,19 @@ html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(em,i):not([class],[
  text-decoration-color:var(--dw2-studio-em-color)!important;text-underline-offset:.18em;font-style:var(--dw2-studio-italic)!important;
  text-shadow:0 0 var(--dw2-studio-glow) color-mix(in srgb,var(--dw2-studio-em-color) 55%,transparent)!important;
 }
+
+/* v0.9.2 — independent gradients and image sources */
+#dw2-lt-theme-panel .dw2-lt-studio-typegroup{display:grid;gap:8px;padding:9px 0;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-typegroup>strong{font-weight:500;font-size:12px}
+#dw2-lt-theme-panel .dw2-lt-studio-link{min-width:0;margin-top:5px;font-size:11px}
+#dw2-lt-theme-panel .dw2-lt-studio-link summary{cursor:pointer;padding:4px 0}
+#dw2-lt-theme-panel .dw2-lt-studio-link input,#dw2-lt-theme-panel .dw2-lt-studio-link button{width:100%!important;margin:4px 0!important;box-sizing:border-box!important}
+#dw2-lt-theme-panel .dw2-lt-studio-link small{display:block}
+#dw2-lt-theme-panel .dw2-lt-studio-pane input[type="range"].dw2-lt-theme-material-input{appearance:none!important;-webkit-appearance:none!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;margin:0!important;min-height:27px!important;height:27px!important}
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(p,blockquote):not(:has(details,section,div,table,iframe,style,[class],[id]))>q:not([class],[id]),
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>blockquote:not(:has(details,section,div,table,iframe,style,[class],[id])),
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>q:not([class],[id]),
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(p,blockquote):not(:has(details,section,div,table,iframe,style,[class],[id]))>:is(em,i):not([class],[id]),
+html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(em,i):not([class],[id]){
+ -webkit-box-decoration-break:clone!important;box-decoration-break:clone!important;text-decoration-skip-ink:auto;
+}
