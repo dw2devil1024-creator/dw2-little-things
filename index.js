@@ -761,7 +761,7 @@ const journalHeader=(()=>{
   for(const f of copyFields)f.disabled=!canEdit;
   q('.dw2-lt-header-copy-save').disabled=!canEdit;q('.dw2-lt-header-copy-reset').disabled=!canEdit||!cfg.copy[key];
   q('.dw2-lt-header-copy-note').textContent=!target?'先在此范围选择一套刊头。':(scope==='global'?'全局':scope==='character'?'当前角色':'当前聊天')+' · '+target.d[3]+(cfg.weather&&target.d[11]?' · 天气开启时右侧显示天气':'');
-  panel.querySelectorAll('[data-header-design]').forEach(b=>{const d=designs.find(x=>x[0]===b.dataset.headerDesign);if(d){const c2=scope==='global'?{entity:'',chat:''}:c;const title=wording(d,c2,scope).title;const t=b.querySelector('strong');if(t.textContent!==title)t.textContent=title;if(d[0]==='spring')t.style.color=d[5];}});
+  panel.querySelectorAll('[data-header-design]').forEach(b=>{const d=designs.find(x=>x[0]===b.dataset.headerDesign);if(d){const c2=scope==='global'?{entity:'',chat:''}:c;const title=wording(d,c2,scope).title;const t=b.querySelector('strong');if(t.textContent!==title)t.textContent=title;}});
   q('.dw2-lt-header-weather').checked=cfg.weather;q('.dw2-lt-header-weather-controls').hidden=!cfg.weather;q('.dw2-lt-header-location').textContent=cfg.location?'已选：'+cfg.location.label:'尚未选择城市或定位';
   q('.dw2-lt-header-weather-status').textContent=!ok?'当前主题不支持联动。':!design()[11]?'古风刊头不显示现实天气。':status||'天气每 15 分钟更新。';q('.dw2-lt-header-search-status').textContent=searchStatus;
   const list=q('.dw2-lt-header-results'),sig=JSON.stringify(choices);if(list.dataset.sig!==sig){list.dataset.sig=sig;list.replaceChildren(...choices.map(x=>{const b=el('button','',x.name);b.type='button';b.onclick=()=>{setLocation(x.loc);choices=[];searchStatus='';refresh();};return b;}));}
@@ -1292,7 +1292,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.3';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.4';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
