@@ -1002,3 +1002,17 @@ html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(p,blockquote):not(:
 html[data-dw2-studio-text="1"] body #chat .mes .mes_text>:is(em,i):not([class],[id]){
  -webkit-box-decoration-break:clone!important;box-decoration-break:clone!important;text-decoration-skip-ink:auto;
 }
+
+/* v0.9.5 — explicit independent font weights; native styles stay untouched until adjusted. */
+html[data-dw2-studio-text="1"][data-dw2-studio-body-weight="1"] body #chat .mes .mes_text>p:not([class],[id]):not(:has(details,section,div,table,iframe,style,[class],[id])){
+ font-weight:var(--dw2-studio-body-weight)!important;
+}
+html[data-dw2-studio-text="1"][data-dw2-studio-quote-weight="1"] body #chat .mes .mes_text>:is(p,blockquote):not([class],[id]):not(:has(details,section,div,table,iframe,style,[class],[id]))>q:not([class],[id]),
+html[data-dw2-studio-text="1"][data-dw2-studio-quote-weight="1"] body #chat .mes .mes_text>blockquote:not([class],[id]):not(:has(details,section,div,table,iframe,style,[class],[id])),
+html[data-dw2-studio-text="1"][data-dw2-studio-quote-weight="1"] body #chat .mes .mes_text>q:not([class],[id]){
+ font-weight:var(--dw2-studio-quote-weight)!important;
+}
+html[data-dw2-studio-text="1"][data-dw2-studio-em-weight="1"] body #chat .mes .mes_text>:is(p,blockquote):not([class],[id]):not(:has(details,section,div,table,iframe,style,[class],[id]))>:is(em,i):not([class],[id]),
+html[data-dw2-studio-text="1"][data-dw2-studio-em-weight="1"] body #chat .mes .mes_text>:is(em,i):not([class],[id]){
+ font-weight:var(--dw2-studio-em-weight)!important;
+}
