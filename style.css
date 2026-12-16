@@ -854,3 +854,14 @@
 #dw2-lt-theme-panel .dw2-lt-header-results{display:grid;gap:4px;max-height:145px;overflow:auto}
 #dw2-lt-theme-panel .dw2-lt-header-results:empty,#dw2-lt-theme-panel .dw2-lt-header-search-status:empty{display:none}
 #dw2-lt-theme-panel .dw2-lt-header-results button{text-align:left}
+
+
+/* v0.8.3: scoped cover text editor. No changes to the native header layout. */
+#dw2-lt-theme-panel .dw2-lt-header-copy{border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:7px;padding:8px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-header-copy summary{cursor:pointer;font-size:12px;line-height:1.6}
+#dw2-lt-theme-panel .dw2-lt-header-copy-note{display:block;margin:7px 0}
+#dw2-lt-theme-panel .dw2-lt-header-copy-field{display:grid;gap:3px;margin:7px 0;min-width:0;font-size:11px}
+#dw2-lt-theme-panel .dw2-lt-header-copy-field input{box-sizing:border-box!important;min-width:0!important;width:100%!important;min-height:34px!important;font:inherit!important;font-size:16px!important;color:inherit!important;background:color-mix(in srgb,currentColor 5%,transparent)!important;border:1px solid color-mix(in srgb,currentColor 20%,transparent)!important;border-radius:6px!important;margin:0!important;padding:5px 8px!important}
+#dw2-lt-theme-panel .dw2-lt-header-copy-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
+#dw2-lt-theme-panel .dw2-lt-header-designs strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-header-designs button{min-width:0;grid-template-columns:minmax(0,1fr)}
