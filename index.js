@@ -695,20 +695,34 @@ const atmosphere=(()=>{
 
 /* Header bridge v0.8.2. No mutation of native drawer layout. */
 const journalHeader=(()=>{
- const designs=[
+ const londonDesigns=[
  ['london','London.','PRIVATE JOURNAL','现代杂志','PRIVATE EDITION','#d6cec8',0,600,16,'normal','.005em',true],
  ['spring','春 山','一卷风月 · 半纸浮生','古风诗笺','岁时有序','#b9d9d6',1,500,16,'normal','.06em',false],
  ['cinema','SCENE.','THE STORY CONTINUES','都市电影','THE NEXT SCENE','#d5d6df',0,600,16,'normal','.07em',true],
  ['letter','Lettre.','WORDS LEFT UNSENT','浪漫手札','未完的来信','#d4b8bf',1,500,17,'italic','.01em',true],
  ['changan','长安旧事','山河万里 · 故人如初','中式典藏','故人如初','#d9c5a9',1,500,16,'normal','.045em',false],
  ['archive','ARCHIVE','PERSONAL COLLECTION','极简冷调','PRIVATE COLLECTION','#c5cbd1',0,500,14,'normal','.11em',true]];
- const valid=id=>designs.some(d=>d[0]===id), fonts=['-apple-system, BlinkMacSystemFont, Arial, sans-serif','"Noto Serif SC","Songti SC",serif'];
+ const momentsDesigns=[
+ ['moments-feed','MOMENTS.','life, softly collected','私人动态','仅彼此可见','#b7c9b9',0,500,16,'normal','.10em',true],
+ ['moments-us','Between Us.','tiny moments we kept','恋人日常','♡  our little world','#dec3ce',2,400,17,'italic','.005em',true],
+ ['moments-living','Soft Living','coffee, weather, and little things','生活方式','slow days','#d8cbb5',2,400,17,'normal','.015em',true],
+ ['moments-scene','SCENE','a few seconds worth keeping','电影碎片','FRAME · 01','#c0ced9',0,500,16,'normal','.16em',true],
+ ['moments-notes','Tender Notes','written quietly, kept gently','温柔手札','只言片语','#d4c2d2',2,400,16,'italic','.005em',true],
+ ['moments-archive','ARCHIVE','personal feed / updated quietly','极简社交','PRIVATE FEED','#c9cdd1',0,500,14,'normal','.14em',true]];
+ const designs=[...londonDesigns,...momentsDesigns];
+ function family(){try{const marker=getComputedStyle(document.documentElement).getPropertyValue('--dw2-lj-header-family').trim();if(marker==='moments')return 'moments';const name=document.getElementById('themes')?.value||'';return /仿\s*Mufy.*朋友圈|Mufy.*Moments/i.test(name)?'moments':'london';}catch{return 'london';}}
+ const group=()=>family()==='moments'?momentsDesigns:londonDesigns;
+ const groupValid=id=>group().some(d=>d[0]===id);
+ const valid=id=>designs.some(d=>d[0]===id), fonts=['-apple-system, BlinkMacSystemFont, Arial, sans-serif','"Noto Serif SC","Songti SC",serif','Georgia,"Times New Roman","Noto Serif SC",serif'];
  const cleanMap=x=>{const o=Object.create(null);if(x&&typeof x==='object')for(const [k,v] of Object.entries(x))if(k.length<1000&&valid(v))o[k]=v;return o;};
  function cleanLocation(x){if(!x||typeof x.lat!=='number'||typeof x.lon!=='number'||!Number.isFinite(x.lat)||!Number.isFinite(x.lon)||Math.abs(x.lat)>90||Math.abs(x.lon)>180)return null;return {lat:Math.round(x.lat*100)/100,lon:Math.round(x.lon*100)/100,label:String(x.label||'当前位置').trim().slice(0,40)||'当前位置'};}
  const limits={title:18,subtitle:40,right:24};
  const tidy=(v,key)=>Array.from(String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[\uD800-\uDFFF]/gu,'').trim()).slice(0,limits[key]).join('');
  function cleanCopy(x){const o=Object.create(null);if(x&&typeof x==='object')for(const [k,v] of Object.entries(x)){if(k.length>2100||!v||typeof v!=='object')continue;try{const [level,entity,id]=JSON.parse(k);if(!['global','character','chat'].includes(level)||typeof entity!=='string'||!valid(id))continue;const item={};for(const key of Object.keys(limits))if(typeof v[key]==='string')item[key]=tidy(v[key],key);o[k]=item;}catch{}}return o;}
- const old=state.journalHeader||{},cfg=state.journalHeader={enabled:old.enabled!==false,global:valid(old.global)?old.global:'london',characters:cleanMap(old.characters),chats:cleanMap(old.chats),weather:old.weather===true,location:cleanLocation(old.location),copy:cleanCopy(old.copy)};
+ const old=state.journalHeader||{};
+ function familyPrefs(x,list){const allowed=id=>list.some(d=>d[0]===id),filter=x=>{const map=cleanMap(x);for(const k of Object.keys(map))if(!allowed(map[k]))delete map[k];return map;};return {enabled:x?.enabled!==false,global:allowed(x?.global)?x.global:list[0][0],characters:filter(x?.characters),chats:filter(x?.chats),weather:x?.weather===true};}
+ const cfg=state.journalHeader={...familyPrefs(old,londonDesigns),moments:familyPrefs(old.moments,momentsDesigns),location:cleanLocation(old.location),copy:cleanCopy(old.copy)};
+ const prefs=()=>family()==='moments'?cfg.moments:cfg;
  const keys=['title','subtitle','font','weight','size','style','color','spacing','right','icon','right-pad','right-font'].map(x=>'--dw2-lj-header-'+x);
  let active=false,panel=null,scope='global',last=null,due=0,req=null,searchReq=null,locEpoch=0,status='',searchStatus='',choices=[],bus=null,event=null,ctxSig='',editorKey='';
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
@@ -720,28 +734,28 @@ const journalHeader=(()=>{
   const entity=c?.groupId!==undefined&&c?.groupId!==null&&c.groupId!==''?'group:'+c.groupId:avatar?'character:'+avatar:'';
   return {entity,chat:entity?JSON.stringify([entity,String(id)]):''};
  }catch{return {entity:'',chat:''};}}
- const resolved=(c=context())=>cfg.chats[c.chat]||cfg.characters[c.entity]||cfg.global;
- const design=()=>designs.find(d=>d[0]===resolved())||designs[0];
+ const resolved=(c=context())=>{const p=prefs();return p.chats[c.chat]||p.characters[c.entity]||p.global;};
+ const design=()=>group().find(d=>d[0]===resolved())||group()[0];
  const copyKey=(level,entity,id)=>JSON.stringify([level,entity,id]);
  function wording(d,c=context(),level='chat'){
   const out={title:d[1],subtitle:d[2],right:d[4]};
   const apply=(l,e)=>Object.assign(out,cfg.copy[copyKey(l,e,d[0])]||{});
   apply('global','');
-  if(level!=='global'&&c.entity&&cfg.characters[c.entity]===d[0])apply('character',c.entity);
-  if(level==='chat'&&c.chat&&cfg.chats[c.chat]===d[0])apply('chat',c.chat);
+  if(level!=='global'&&c.entity&&prefs().characters[c.entity]===d[0])apply('character',c.entity);
+  if(level==='chat'&&c.chat&&prefs().chats[c.chat]===d[0])apply('chat',c.chat);
   if(!out.title)out.title=d[1];return out;
  }
  function editorTarget(){
-  const c=context(),id=scope==='global'?cfg.global:scope==='character'?cfg.characters[c.entity]:cfg.chats[c.chat],entity=scope==='global'?'':scope==='character'?c.entity:c.chat;
-  if(!valid(id)||(scope!=='global'&&!entity))return null;
+  const c=context(),id=scope==='global'?prefs().global:scope==='character'?prefs().characters[c.entity]:prefs().chats[c.chat],entity=scope==='global'?'':scope==='character'?c.entity:c.chat;
+  if(!groupValid(id)||(scope!=='global'&&!entity))return null;
   return {key:copyKey(scope,entity,id),d:designs.find(x=>x[0]===id),c,level:scope};
  }
- function saveCopy(t,values){if(!t||!cfg.enabled||!bridge())return false;
+ function saveCopy(t,values){if(!t||!prefs().enabled||!bridge())return false;
   const current=editorTarget();if(!current||current.key!==t.key)return false;
   const out={};for(const k of Object.keys(limits))out[k]=tidy(values[k],k);
   if(!out.title)out.title=t.d[1];cfg.copy[t.key]=out;save();tick();return true;
  }
- function resetCopy(t){if(!t||!cfg.enabled||!bridge())return false;const current=editorTarget();if(!current||current.key!==t.key)return false;delete cfg.copy[t.key];save();tick();return true;}
+ function resetCopy(t){if(!t||!prefs().enabled||!bridge())return false;const current=editorTarget();if(!current||current.key!==t.key)return false;delete cfg.copy[t.key];save();tick();return true;}
  const svg=s=>'url("data:image/svg+xml,'+encodeURIComponent(s)+'")';
  const quote=s=>JSON.stringify(String(s));
  const xml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -749,10 +763,10 @@ const journalHeader=(()=>{
  const weatherNames={sun:'晴',moon:'晴夜',cloud:'多云',fog:'雾',snow:'雪',rain:'雨',storm:'雷雨',unknown:'未知'};
  const icons={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',moon:'<path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>',cloud:'<path d="M6 18h12a4 4 0 0 0 0-8 6 6 0 0 0-11-1 4.5 4.5 0 0 0-1 9Z"/>',fog:'<path d="M6 14h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1M3 18h18M6 22h12"/>',snow:'<path d="M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3"/>',rain:'<path d="M6 14h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1 4 4 0 0 0-1 8ZM8 17l-2 4m7-4-2 4m7-4-2 4"/>',storm:'<path d="M6 13h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1M13 12l-4 6h4l-2 5"/>'};
  function clear(){const r=document.documentElement;r.removeAttribute('data-dw2-lj-header');for(const k of keys)if(r.style.getPropertyValue(k))r.style.removeProperty(k);}
- function display(){if(!active||!cfg.enabled||!bridge()){clear();return;}
+ function display(){if(!active||!prefs().enabled||!bridge()){clear();return;}
   const d=design(),r=document.documentElement;if(r.getAttribute('data-dw2-lj-header')!==d[0])r.setAttribute('data-dw2-lj-header',d[0]);
   const copy=wording(d);let right=copy.right,icon='none',pad='23px';
-  if(cfg.weather&&d[11]){const label=cfg.location?.label||'';
+  if(prefs().weather&&d[11]){const label=cfg.location?.label||'';
    if(last&&Date.now()-last.at<3600000){right=(label.slice(0,12)||'LOCAL')+' · '+Math.round(last.temp*10)/10+'°C'+(Date.now()-last.at>1200000?'*':'');
     if(icons[last.kind]){icon=svg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+d[5]+'" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">'+icons[last.kind]+'</svg>');pad='38px';}
    }else right=label?label.slice(0,12)+' · --°C':'天气未设置';
@@ -763,7 +777,7 @@ const journalHeader=(()=>{
   const titleSize=Math.max(10,Math.min(d[8],Math.floor(d[8]*145/Math.max(145,measure(copy.title,d[8],1)))));
   const values=[quote(copy.title),subtitle,fonts[d[6]],String(d[7]),titleSize+'px',d[9],d[5],d[10],quote(right),icon,pad,fonts[d[6]]];keys.forEach((k,i)=>{if(r.style.getPropertyValue(k)!==values[i])r.style.setProperty(k,values[i]);});
  }
- const canWeather=()=>active&&cfg.enabled&&bridge()&&cfg.weather&&!!cfg.location&&design()[11]&&!document.hidden;
+ const canWeather=()=>active&&prefs().enabled&&bridge()&&prefs().weather&&!!cfg.location&&design()[11]&&!document.hidden;
  function cancel(){req?.abort();req=null;}
  function setStatus(t){status=t;refresh();}
  async function json(url,ctl){const timer=setTimeout(()=>ctl.abort(),12000);try{const r=await fetch(url,{signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}}
@@ -778,44 +792,45 @@ const journalHeader=(()=>{
   }catch{if(req===ctl){due=Date.now()+120000;setStatus('天气暂不可用，可重试。'+(last?' 保留上次数据。':''));}}
   finally{if(req===ctl)req=null;display();}
  }
- function tick(){if(!active)return;const c=context(),sig=JSON.stringify([c.entity,c.chat,resolved(c),bridge()]);if(sig!==ctxSig){ctxSig=sig;refresh();}if(!canWeather()&&req){cancel();due=0;}display();void forecast();}
- function selectStyle(id){if(!valid(id)||!bridge()||!cfg.enabled)return false;const c=context();if(scope==='global')cfg.global=id;else if(scope==='character'&&c.entity)cfg.characters[c.entity]=id;else if(scope==='chat'&&c.chat)cfg.chats[c.chat]=id;else return false;save();tick();refresh();return true;}
- function unbind(){const c=context();if(scope==='character'&&c.entity)delete cfg.characters[c.entity];if(scope==='chat'&&c.chat)delete cfg.chats[c.chat];save();tick();refresh();}
+ function tick(){if(!active)return;const c=context(),sig=JSON.stringify([family(),c.entity,c.chat,resolved(c),bridge()]);if(sig!==ctxSig){ctxSig=sig;refresh();}if(!canWeather()&&req){cancel();due=0;}display();void forecast();}
+ function selectStyle(id){if(!groupValid(id)||!bridge()||!prefs().enabled)return false;const c=context();if(scope==='global')prefs().global=id;else if(scope==='character'&&c.entity)prefs().characters[c.entity]=id;else if(scope==='chat'&&c.chat)prefs().chats[c.chat]=id;else return false;save();tick();refresh();return true;}
+ function unbind(){const c=context();if(scope==='character'&&c.entity)delete prefs().characters[c.entity];if(scope==='chat'&&c.chat)delete prefs().chats[c.chat];save();tick();refresh();}
  function stopSearch(){searchReq?.abort();searchReq=null;}
- function setEnabled(v){cfg.enabled=!!v;if(!v){cancel();locEpoch++;stopSearch();due=0;}save();tick();refresh();}
- function setWeather(v){cfg.weather=!!v;if(!v){cancel();locEpoch++;stopSearch();due=0;status='';}save();tick();refresh();}
+ function setEnabled(v){prefs().enabled=!!v;if(!v){cancel();locEpoch++;stopSearch();due=0;}save();tick();refresh();}
+ function setWeather(v){prefs().weather=!!v;if(!v){cancel();locEpoch++;stopSearch();due=0;status='';}save();tick();refresh();}
  function setLocation(x){const loc=cleanLocation(x);if(!loc)return false;locEpoch++;cancel();last=null;due=0;cfg.location=loc;status='';save();tick();refresh();return true;}
  function clearLocation(){locEpoch++;cancel();stopSearch();cfg.location=null;last=null;due=0;status='';choices=[];searchStatus='';save();tick();refresh();}
- async function searchCity(name){if(!active||!cfg.enabled||!cfg.weather||!bridge())return;name=String(name||'').trim().slice(0,80);if(name.length<2){searchStatus='请输入至少两个字符。';refresh();return;}stopSearch();const ctl=new AbortController();searchReq=ctl;choices=[];searchStatus='搜索中…';refresh();
+ async function searchCity(name){if(!active||!prefs().enabled||!prefs().weather||!bridge())return;name=String(name||'').trim().slice(0,80);if(name.length<2){searchStatus='请输入至少两个字符。';refresh();return;}stopSearch();const ctl=new AbortController();searchReq=ctl;choices=[];searchStatus='搜索中…';refresh();
   try{const q=new URLSearchParams({name,count:'8',language:'zh',format:'json'});const d=await json('https://geocoding-api.open-meteo.com/v1/search?'+q,ctl);if(searchReq!==ctl)return;choices=(Array.isArray(d.results)?d.results:[]).slice(0,8).map(x=>({loc:cleanLocation({lat:x.latitude,lon:x.longitude,label:x.name}),name:[x.name,x.admin1,x.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ')})).filter(x=>x.loc);searchStatus=choices.length?'请选择城市':'未找到城市，试试英文名称。';}catch{if(searchReq===ctl)searchStatus='城市搜索失败，请检查网络。';}finally{if(searchReq===ctl)searchReq=null;refresh();}
  }
- function locate(){if(!active||!cfg.enabled||!cfg.weather||!bridge())return;if(!navigator.geolocation){setStatus('当前 WebView 不支持定位，请手动选城市。');return;}const token=++locEpoch;setStatus('等待系统定位授权…');try{navigator.geolocation.getCurrentPosition(p=>{if(token===locEpoch&&active&&cfg.weather&&cfg.enabled)setLocation({lat:p.coords.latitude,lon:p.coords.longitude,label:'当前位置'});},()=>{if(token===locEpoch)setStatus('无法定位，请授权或手动选城市。');},{enableHighAccuracy:false,timeout:12000,maximumAge:300000});}catch{setStatus('定位接口不可用，请手动选城市。');}}
- function refresh(){if(!panel)return;const c=context(),ok=bridge(),selected=scope==='global'?cfg.global:scope==='character'?cfg.characters[c.entity]:cfg.chats[c.chat];
+ function locate(){if(!active||!prefs().enabled||!prefs().weather||!bridge())return;if(!navigator.geolocation){setStatus('当前 WebView 不支持定位，请手动选城市。');return;}const token=++locEpoch;setStatus('等待系统定位授权…');try{navigator.geolocation.getCurrentPosition(p=>{if(token===locEpoch&&active&&prefs().weather&&prefs().enabled)setLocation({lat:p.coords.latitude,lon:p.coords.longitude,label:'当前位置'});},()=>{if(token===locEpoch)setStatus('无法定位，请授权或手动选城市。');},{enableHighAccuracy:false,timeout:12000,maximumAge:300000});}catch{setStatus('定位接口不可用，请手动选城市。');}}
+ function refresh(){if(!panel)return;const c=context(),ok=bridge(),selected=scope==='global'?prefs().global:scope==='character'?prefs().characters[c.entity]:prefs().chats[c.chat];
   const q=s=>panel.querySelector(s);
-  q('.dw2-lt-header-enabled').checked=cfg.enabled;q('.dw2-lt-header-support').textContent=ok?'当前刊头 · '+design()[3]:'请导入 London V3.4 刊头联动版。';
+  q('.dw2-lt-header-enabled').checked=prefs().enabled;q('.dw2-lt-header-support').textContent=ok?(family()==='moments'?'朋友圈':'London')+' · '+design()[3]:'请选择支持刊头联动的主题。';
+  const grid=q('.dw2-lt-header-designs'),currentFamily=family();if(grid.dataset.family!==currentFamily){grid.dataset.family=currentFamily;grid.replaceChildren(...group().map(d=>{const b=el('button');b.type='button';b.dataset.headerDesign=d[0];const t=el('strong','',d[1]);t.style.fontFamily=fonts[d[6]];t.style.fontStyle=d[9];b.append(t,el('small','',d[3]));b.onclick=()=>selectStyle(d[0]);return b;}));}
   panel.querySelectorAll('[data-header-scope]').forEach(b=>{const id=b.dataset.headerScope;b.disabled=id==='character'?!c.entity:id==='chat'?!c.chat:false;b.setAttribute('aria-pressed',String(scope===id));});
-  panel.querySelectorAll('[data-header-design]').forEach(b=>{b.disabled=!ok||!cfg.enabled||(scope==='character'&&!c.entity)||(scope==='chat'&&!c.chat);b.setAttribute('aria-pressed',String(b.dataset.headerDesign===selected));});
+  panel.querySelectorAll('[data-header-design]').forEach(b=>{b.disabled=!ok||!prefs().enabled||(scope==='character'&&!c.entity)||(scope==='chat'&&!c.chat);b.setAttribute('aria-pressed',String(b.dataset.headerDesign===selected));});
   q('.dw2-lt-header-unbind').hidden=scope==='global';q('.dw2-lt-header-unbind').disabled=!selected;
-  const target=editorTarget(),key=target?.key||'',canEdit=!!target&&ok&&cfg.enabled;
+  const target=editorTarget(),key=target?.key||'',canEdit=!!target&&ok&&prefs().enabled;
   const edit=q('.dw2-lt-header-copy'),copyFields=edit.querySelectorAll('[data-header-copy]');
   if(editorKey!==key){editorKey=key;const v=target?wording(target.d,target.c,target.level):{};
    for(const f of copyFields)f.value=v[f.dataset.headerCopy]??'';
   }
   for(const f of copyFields)f.disabled=!canEdit;
   q('.dw2-lt-header-copy-save').disabled=!canEdit;q('.dw2-lt-header-copy-reset').disabled=!canEdit||!cfg.copy[key];
-  q('.dw2-lt-header-copy-note').textContent=!target?'先在此范围选择一套刊头。':(scope==='global'?'全局':scope==='character'?'当前角色':'当前聊天')+' · '+target.d[3]+(cfg.weather&&target.d[11]?' · 天气开启时右侧显示天气':'');
+  q('.dw2-lt-header-copy-note').textContent=!target?'先在此范围选择一套刊头。':(scope==='global'?'全局':scope==='character'?'当前角色':'当前聊天')+' · '+target.d[3]+(prefs().weather&&target.d[11]?' · 天气开启时右侧显示天气':'');
   panel.querySelectorAll('[data-header-design]').forEach(b=>{const d=designs.find(x=>x[0]===b.dataset.headerDesign);if(d){const c2=scope==='global'?{entity:'',chat:''}:c;const title=wording(d,c2,scope).title;const t=b.querySelector('strong');if(t.textContent!==title)t.textContent=title;}});
-  q('.dw2-lt-header-weather').checked=cfg.weather;q('.dw2-lt-header-weather-controls').hidden=!cfg.weather;q('.dw2-lt-header-location').textContent=cfg.location?'已选：'+cfg.location.label:'尚未选择城市或定位';
+  q('.dw2-lt-header-weather').checked=prefs().weather;q('.dw2-lt-header-weather-controls').hidden=!prefs().weather;q('.dw2-lt-header-location').textContent=cfg.location?'已选：'+cfg.location.label:'尚未选择城市或定位';
   q('.dw2-lt-header-weather-status').textContent=!ok?'当前主题不支持联动。':!design()[11]?'古风刊头不显示现实天气。':status||'天气每 15 分钟更新。';q('.dw2-lt-header-search-status').textContent=searchStatus;
   const list=q('.dw2-lt-header-results'),sig=JSON.stringify(choices);if(list.dataset.sig!==sig){list.dataset.sig=sig;list.replaceChildren(...choices.map(x=>{const b=el('button','',x.name);b.type='button';b.onclick=()=>{setLocation(x.loc);choices=[];searchStatus='';refresh();};return b;}));}
-  panel.querySelectorAll('[data-header-weather-action]').forEach(b=>b.disabled=!ok||!cfg.enabled||!cfg.weather||(b.dataset.headerWeatherAction==='refresh'&&!cfg.location));
+  panel.querySelectorAll('[data-header-weather-action]').forEach(b=>b.disabled=!ok||!prefs().enabled||!prefs().weather||(b.dataset.headerWeatherAction==='refresh'&&!cfg.location));
  }
  function close(){panel?.remove();panel=null;editorKey='';stopSearch();}
  function buildPane(){close();const p=el('section','dw2-lt-header-pane');panel=p;scope='global';
   const enable=el('label','dw2-lt-header-row'),check=el('input','dw2-lt-header-enabled');check.type='checkbox';check.onchange=()=>setEnabled(check.checked);enable.append(el('span','','启用刊头联动'),check);
   const support=el('small','dw2-lt-header-support'),scopes=el('div','dw2-lt-header-scopes');
   for(const [id,label] of [['global','全局'],['character','当前角色'],['chat','当前聊天']]){const b=el('button','',label);b.type='button';b.dataset.headerScope=id;b.onclick=()=>{scope=id;refresh();};scopes.append(b);}
-  const grid=el('div','dw2-lt-header-designs');for(const d of designs){const b=el('button');b.type='button';b.dataset.headerDesign=d[0];const t=el('strong','',d[1]);t.style.fontFamily=fonts[d[6]];t.style.fontStyle=d[9];b.append(t,el('small','',d[3]));b.onclick=()=>selectStyle(d[0]);grid.append(b);}
+  const grid=el('div','dw2-lt-header-designs');
   const un=el('button','dw2-lt-header-unbind','取消当前绑定 · 恢复上级');un.type='button';un.onclick=unbind;
   const edit=el('details','dw2-lt-header-copy'),summary=el('summary','','自定义刊头文案'),note=el('small','dw2-lt-header-copy-note');
   edit.append(summary,note);
@@ -1335,7 +1350,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.6';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.7';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';

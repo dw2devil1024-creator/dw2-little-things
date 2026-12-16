@@ -912,3 +912,14 @@
 #dw2-lt-theme-panel>.dw2-lt-appearance-scroll>.dw2-lt-header-pane{
  width:100%;box-sizing:border-box;min-width:0;
 }
+
+
+/* v0.8.7 — Moments collection only. Preserve the native 30px bar and hit targets. */
+@supports selector(:has(*)){
+ html[data-dw2-lj-header^="moments-"] body #top-settings-holder#top-settings-holder:has(> .drawer > .drawer-toggle .drawer-icon.fa-address-card)::before{
+  top:1px!important;height:28px!important;line-height:17px!important;
+ }
+ html[data-dw2-lj-header^="moments-"] body #top-settings-holder#top-settings-holder:has(> .drawer > .drawer-toggle .drawer-icon.fa-address-card)::after{
+  top:3px!important;height:26px!important;
+ }
+}
