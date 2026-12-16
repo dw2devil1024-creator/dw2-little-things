@@ -865,3 +865,50 @@
 #dw2-lt-theme-panel .dw2-lt-header-copy-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
 #dw2-lt-theme-panel .dw2-lt-header-designs strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 #dw2-lt-theme-panel .dw2-lt-header-designs button{min-width:0;grid-template-columns:minmax(0,1fr)}
+
+
+/* v0.8.5: fixed appearance shell, independently scrolling content. */
+#dw2-lt-theme-backdrop{
+ padding:14px!important;
+ padding-top:max(14px,env(safe-area-inset-top,0px))!important;
+ padding-right:max(14px,env(safe-area-inset-right,0px))!important;
+ padding-bottom:max(14px,env(safe-area-inset-bottom,0px))!important;
+ padding-left:max(14px,env(safe-area-inset-left,0px))!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ grid-template-rows:minmax(0,1fr)!important;
+}
+#dw2-lt-theme-backdrop #dw2-lt-theme-panel{
+ height:min(660px,100%)!important;
+ max-height:100%!important;
+ min-height:0!important;
+ overflow:hidden!important;
+ flex-shrink:0!important;
+}
+#dw2-lt-theme-panel>.dw2-lt-theme-head,
+#dw2-lt-theme-panel>.dw2-lt-appearance-tabs{
+ flex:0 0 auto!important;
+ min-width:0!important;
+}
+#dw2-lt-theme-panel>.dw2-lt-appearance-scroll{
+ display:block!important;
+ flex:1 1 0%!important;
+ min-height:0!important;
+ min-width:0!important;
+ width:100%!important;
+ box-sizing:border-box!important;
+ overflow-y:auto!important;
+ overflow-x:hidden!important;
+ overscroll-behavior-y:contain;
+ -webkit-overflow-scrolling:touch;
+ scrollbar-width:thin;
+ scrollbar-color:color-mix(in srgb,currentColor 20%,transparent) transparent;
+}
+#dw2-lt-theme-panel>.dw2-lt-appearance-scroll::-webkit-scrollbar{width:3px}
+#dw2-lt-theme-panel>.dw2-lt-appearance-scroll::-webkit-scrollbar-thumb{
+ background:color-mix(in srgb,currentColor 20%,transparent);border-radius:9px;
+}
+#dw2-lt-theme-panel>.dw2-lt-appearance-scroll>.dw2-lt-appearance-theme,
+#dw2-lt-theme-panel>.dw2-lt-appearance-scroll>#dw2-lt-atmos-panel,
+#dw2-lt-theme-panel>.dw2-lt-appearance-scroll>.dw2-lt-header-pane{
+ width:100%;box-sizing:border-box;min-width:0;
+}

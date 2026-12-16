@@ -479,18 +479,22 @@ const appearance=(()=>{
   const current=el('p','dw2-lt-theme-current'),message=el('p','dw2-lt-theme-status');message.setAttribute('role','status');
   themePane.append(enabled,modes,bindings,material,current,message,advanced);
   const atmosPane=atmosphere.buildPane();
-  const headerPane=journalHeader.buildPane();dialog.append(head,tabs,themePane,atmosPane,headerPane);overlay.append(dialog);
+  const headerPane=journalHeader.buildPane();
+  const content=el('div','dw2-lt-appearance-scroll');content.append(themePane,atmosPane,headerPane);
+  dialog.append(head,tabs,content);overlay.append(dialog);
   overlay.onclick=e=>{if(e.target===overlay)close();};overlay.onkeydown=e=>{if(e.key==='Escape')close();};
   document.body.append(overlay);panel=overlay;showTab(initialTab);refresh();
  }
  function showTab(next){
+  const previous=tab;
   tab=['theme','atmos','header'].includes(next)?next:'theme';
   if(!panel)return;
   panel.querySelector('.dw2-lt-appearance-theme').hidden=tab!=='theme';
   panel.querySelector('#dw2-lt-atmos-panel').hidden=tab!=='atmos';
   panel.querySelector('.dw2-lt-header-pane').hidden=tab!=='header';
   panel.querySelectorAll('[data-appearance-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.appearanceTab===tab)));
-  panel.querySelector('#dw2-lt-theme-panel').scrollTop=0;
+  const scroll=panel.querySelector('.dw2-lt-appearance-scroll');
+  if(scroll&&previous!==tab)scroll.scrollTop=0;
  }
  function shortcut(){const mode=state.themeEnabled?state.themeMode:'auto',b=el('button','dw2-lt-tool dw2-lt-theme-tool',mode==='day'?'☼':mode==='night'?'☾':'◐');b.type='button';b.title='外观管理 · 日夜主题';b.setAttribute('aria-label','打开外观管理');b.onclick=()=>{open=false;tray.hidden=true;position();openPanel();};return b;}
  function mountMagic(menu){let item=byId('dw2-lt-theme-magic-entry');if(item?.parentElement===menu)return;item?.remove();item=el('div','extension_container interactable');item.id='dw2-lt-theme-magic-entry';item.setAttribute('role','button');item.tabIndex=0;item.setAttribute('aria-label','外观管理');const icon=el('i','fa-solid fa-circle-half-stroke');icon.setAttribute('aria-hidden','true');item.append(icon,el('span','dw2-lt-magic-label','外观管理'));const fn=e=>{e.preventDefault();e.stopPropagation();openPanel();};item.onclick=fn;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')fn(e);};menu.append(item);}
@@ -1292,7 +1296,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.4';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · v0.8.5';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
