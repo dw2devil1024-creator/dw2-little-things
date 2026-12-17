@@ -3,10 +3,10 @@
   "loading_order": 95,
   "requires": [],
   "optional": [],
-  "js": "index.js?v=1.0.9-beta.2",
-  "css": "style.css?v=1.0.9-beta.2",
+  "js": "index.js?v=1.0.9-beta.3",
+  "css": "style.css?v=1.0.9-beta.3",
   "author": "S.A. · DW2",
-  "version": "1.0.9-beta.2",
+  "version": "1.0.9-beta.3",
   "minimum_client_version": "1.16.0",
   "auto_update": false
 }

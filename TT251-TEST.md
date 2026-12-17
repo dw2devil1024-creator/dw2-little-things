@@ -4,3 +4,6 @@ Test branch only. Main v1.0.8 unchanged. On iOS host ABI 2 with tt-window-backgr
 
 ## beta.2
 Hold web brightness at its last published value (or original on a newly selected image) until the native backdrop command returns. Remove CSS brightness transition on supported local iOS wallpapers. Debounce 200ms, observe background changes with a 55ms debounce; retain the original fallback. Native host clears its old strips before decode; exact frame-atomic rendering and absence of flicker are not guaranteed. Clarity remains unchanged. Slider value and storage remain immediate. No real-device test by author.
+
+## beta.3
+On supported iOS hosts, hold brightness while a pointer drags the brightness slider; publish on release/change (70 ms debounce; 100 ms window refresh). Existing fallback and clarity unchanged. Limit native-only image copies to 1024px long edge to reduce encode/decode work; use the existing two slots as an in-session cache keyed by original URL and brightness. Original full-resolution web wallpaper unchanged. Native clear-before-decode can still flash. Source syntax checked; device verification pending.

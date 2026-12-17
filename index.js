@@ -82,6 +82,27 @@ const background=(()=>{
  let nativeTimer=0,nativeEpoch=0,nativeWanted='',nativeOwned=false,nativeChain=Promise.resolve(),nativeSlot=0;
  let nativeId='',nativePaintSource='',nativePaintBright=100;
  let nativeObserver=null,nativeReadTimer=0;
+ let nativeDragging=false,nativeDragPointer=null;
+ const nativeCache=new Map();
+ function finishNativeDrag(event){
+  if(!nativeDragging)return;
+  if(event?.pointerId!=null&&nativeDragPointer!=null&&event.pointerId!==nativeDragPointer)return;
+  nativeDragging=false;nativeDragPointer=null;
+  window.removeEventListener('pointerup',finishNativeDrag,true);
+  window.removeEventListener('pointercancel',finishNativeDrag,true);
+  window.removeEventListener('blur',finishNativeDrag);
+  if(active)apply();
+ }
+ function beginNativeDrag(event){
+  if(!nativeHost()||event.button!==0)return;
+  nativeDragging=true;nativeDragPointer=event.pointerId;
+  // Cancel unsubmitted work; in-flight native commits cannot be cancelled.
+  clearTimeout(nativeTimer);nativeTimer=0;
+  nativeEpoch++;nativeWanted='';
+  window.addEventListener('pointerup',finishNativeDrag,true);
+  window.addEventListener('pointercancel',finishNativeDrag,true);
+  window.addEventListener('blur',finishNativeDrag);
+ }
  const nativeFolder='DW2-Backdrop-Cache';
  function nativeHost(){
   const tt=window.__TAURITAVERN__;
@@ -113,11 +134,13 @@ const background=(()=>{
   return nativeId;
  }
  async function dimNativeImage(tt,input,bright,epoch){
+  const cacheKey=JSON.stringify([input.url.href,bright]);
+  for(const entry of nativeCache.values())if(entry.key===cacheKey)return entry.path;
   const image=new Image();
   image.src=input.url.href;
   await image.decode();
   if(epoch!==nativeEpoch)return null;
-  const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));
+  const scale=Math.min(1,1024/Math.max(image.naturalWidth,image.naturalHeight));
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
   canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
@@ -131,10 +154,13 @@ const background=(()=>{
   if(!data||epoch!==nativeEpoch)return null;
   nativeSlot=1-nativeSlot;
   const filename='dw2-'+nativeCacheId()+'-'+nativeSlot;
+  nativeCache.delete(nativeSlot);
   const uploaded=await tt.invoke.safeInvoke('upload_user_image',{image_base64:data,format:'png',filename,ch_name:nativeFolder});
   const expected='user/images/'+nativeFolder+'/'+filename+'.png';
   if(String(uploaded?.path||'').replace(/^\/+/,'')!==expected)throw Error('Unexpected native backdrop cache path');
-  return '/'+expected;
+  const path='/'+expected;
+  nativeCache.set(nativeSlot,{key:cacheKey,path});
+  return path;
  }
  function setBrightnessLayer(layer,bright,synchronized){
   if(!layer)return;
@@ -160,6 +186,7 @@ const background=(()=>{
   const supported=!!input.url&&/\.(jpe?g|png)$/i.test(input.url.pathname)&&/^(cover|contain|100% 100%)$/.test(input.size);
   const dim=bright<100&&supported;
   const hold=active&&supported;
+  if(nativeDragging&&hold)return true;
   if(!dim&&!nativeOwned&&!nativeWanted)return false;
   const key=JSON.stringify([input.source,input.visible,input.size,input.position,input.geometry,input.color,dim?bright:100]);
   if(!force&&key===nativeWanted)return hold;
@@ -200,7 +227,7 @@ const background=(()=>{
     // Never freeze the slider's visible effect on bridge failure.
     if(epoch===nativeEpoch&&active&&supported)paintNative(input,bright);
    });
-  },force?180:200);
+  },force?100:70);
   return hold;
  }
  function onNativeWindow(){if(active)scheduleNative(true)}
@@ -281,6 +308,7 @@ const background=(()=>{
   active=false;
   if(watch){clearInterval(watch);watch=0}
   nativeObserver?.disconnect();nativeObserver=null;clearTimeout(nativeReadTimer);nativeReadTimer=0;
+  finishNativeDrag();
   panel?.remove();panel=null;
   byId(OVERLAY)?.remove();
   for(const [el,record] of originalFilters){
@@ -321,6 +349,12 @@ const background=(()=>{
   document.body.append(panel);
   setTheme(theme);
   updateControls();
+  panel.addEventListener('pointerdown',event=>{
+   if(event.target.id==='dw2-lt-bg-bright')beginNativeDrag(event);
+  });
+  panel.addEventListener('change',event=>{
+   if(event.target.id==='dw2-lt-bg-bright')finishNativeDrag();
+  });
   panel.addEventListener('input',event=>{
    if(!event.target.matches('input[type="range"]'))return;
    preview=false;resetIndicators();
