@@ -75,6 +75,114 @@ const background=(()=>{
    record.owned=el.style.getPropertyValue('filter')==='blur(0px)'&&!el.style.getPropertyPriority('filter');
   }
  }
+
+ // TT 2.5.1 iOS native backdrop experiment. The original CSS overlay remains
+ // the live preview; only the native strips use a dimmed local image.
+ // Do not replace #bg1, chat metadata, or the selected wallpaper.
+ let nativeTimer=0,nativeEpoch=0,nativeWanted='',nativeOwned=false,nativeChain=Promise.resolve(),nativeSlot=0;
+ let nativeId='';
+ const nativeFolder='DW2-Backdrop-Cache';
+ function nativeHost(){
+  const tt=window.__TAURITAVERN__;
+  const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  return ios&&Number(tt?.abiVersion)===2&&byId('bg1')?.classList.contains('tt-window-background')&&typeof tt.invoke?.safeInvoke==='function'?tt:null;
+ }
+ function nativeInput(){
+  const bg=byId('bg1');
+  if(!bg)return null;
+  const style=getComputedStyle(bg),visible=style.display!=='none'&&style.visibility==='visible';
+  const match=/^url\(["']?(.*?)["']?\)$/.exec(style.backgroundImage);
+  let url=null;
+  try{if(visible&&match){const u=new URL(match[1],location.href);if(u.origin===location.origin)url=u;}}catch{}
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='white';ctx.fillRect(0,0,1,1);
+  ctx.fillStyle=getComputedStyle(document.body).backgroundColor;ctx.fillRect(0,0,1,1);
+  const color=Array.from(ctx.getImageData(0,0,1,1).data).slice(0,3);
+  return {url,color,size:style.backgroundSize,position:style.backgroundPosition,
+   visible,source:style.backgroundImage,geometry:['x','y','width','height'].map(k=>bg.style.getPropertyValue('--tt-window-'+k)).join('|')};
+ }
+ function nativeCacheId(){
+  if(nativeId)return nativeId;
+  try{nativeId=localStorage.getItem('dw2-lt-native-bg-cache-id')||'';}catch{}
+  if(!/^[a-z0-9]{16,64}$/.test(nativeId)){
+   nativeId=Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
+   try{localStorage.setItem('dw2-lt-native-bg-cache-id',nativeId)}catch{}
+  }
+  return nativeId;
+ }
+ async function dimNativeImage(tt,input,bright,epoch){
+  const image=new Image();
+  image.src=input.url.href;
+  await image.decode();
+  if(epoch!==nativeEpoch)return null;
+  const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  ctx.globalCompositeOperation='source-atop';
+  ctx.fillStyle='rgba(0,0,0,'+(100-bright)/100+')';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  const data=canvas.toDataURL('image/png').split(',')[1];
+  canvas.width=canvas.height=1;
+  if(!data||epoch!==nativeEpoch)return null;
+  nativeSlot=1-nativeSlot;
+  const filename='dw2-'+nativeCacheId()+'-'+nativeSlot;
+  const uploaded=await tt.invoke.safeInvoke('upload_user_image',{image_base64:data,format:'png',filename,ch_name:nativeFolder});
+  const expected='user/images/'+nativeFolder+'/'+filename+'.png';
+  if(String(uploaded?.path||'').replace(/^\/+/,'')!==expected)throw Error('Unexpected native backdrop cache path');
+  return '/'+expected;
+ }
+ function scheduleNative(force=false){
+  const tt=nativeHost();
+  if(!tt)return;
+  let input;
+  try{input=nativeInput()}catch(error){console.warn('[DW2 native backdrop] Read failed',error);return}
+  if(!input)return;
+  const bright=active&&!preview?values.bright:100;
+  // This first test supports local still pictures in aspect-ratio-preserving
+  // fitting modes only. Never upload external URLs or animate cached images.
+  const supported=!!input.url&&/\.(jpe?g|png)$/i.test(input.url.pathname)&&/^(cover|contain|100% 100%)$/.test(input.size);
+  const dim=bright<100&&supported;
+  if(!dim&&!nativeOwned&&!nativeWanted)return;
+  const key=JSON.stringify([input.source,input.visible,input.size,input.position,input.geometry,input.color,dim?bright:100]);
+  if(!force&&key===nativeWanted)return;
+  nativeWanted=key;
+  const epoch=++nativeEpoch;
+  clearTimeout(nativeTimer);
+  nativeTimer=setTimeout(()=>{
+   nativeTimer=0;
+   nativeChain=nativeChain.catch(()=>{}).then(async()=>{
+    if(epoch!==nativeEpoch)return;
+    let path=input.url?.pathname||null;
+    if(dim){
+     path=await dimNativeImage(tt,input,bright,epoch);
+     if(!path||epoch!==nativeEpoch)return;
+    }
+    const snap=await tt.invoke.safeInvoke('get_window_snapshot');
+    if(epoch!==nativeEpoch)return;
+    const now=nativeInput();
+    if(!now||now.source!==input.source||now.size!==input.size||now.position!==input.position||now.geometry!==input.geometry||now.visible!==input.visible||now.color.join()!==input.color.join()){
+     scheduleNative(true);return;
+    }
+    if(!Number.isFinite(snap?.revision))throw Error('No native window revision');
+    // Mark ownership before invoking so disable can restore even if the host
+    // accepts a request and the bridge subsequently rejects.
+    if(dim)nativeOwned=true;
+    await tt.invoke.safeInvoke('set_window_backdrop',{request:{
+     windowRevision:snap.revision,
+     color:dim?input.color.map(v=>Math.round(v*bright/100)):input.color,
+     wallpaper:{resourcePath:path,size:input.size,position:input.position}
+    }});
+    nativeOwned=dim;
+    console.info('[DW2 native backdrop]',dim?'brightness '+bright+'%':'original restored');
+   }).catch(error=>{console.warn('[DW2 native backdrop] Sync failed:',error);});
+  },force?360:420);
+ }
+ function onNativeWindow(){if(active)scheduleNative(true)}
+
  function updateControls(){
   if(!panel)return;
   for(const [key,id] of [['bright','bright'],['clarity','clarity']]){
@@ -95,6 +203,7 @@ const background=(()=>{
   }
   keepNeutralFilter();
   updateControls();
+  scheduleNative();
  }
  function resetIndicators(){
   if(!panel)return;
@@ -117,6 +226,7 @@ const background=(()=>{
    if(anchor&&(!byId(OVERLAY)||byId(OVERLAY).previousElementSibling!==anchor))apply();
    else if(layers().some(el=>!originalFilters.has(el)))apply();
   }
+  scheduleNative();
  }
  function legacyRunning(){
   return !!(byId('st-bg-lite-v212-style')||byId('st-bg-lite-v212-overlay')||byId('st-bg-lite-v212-panel'));
@@ -128,6 +238,7 @@ const background=(()=>{
    return false;
   }
   active=true;
+  window.addEventListener('tt-window-changed',onNativeWindow);
   currentKey=imageKey();
   load();
   apply();
@@ -147,6 +258,8 @@ const background=(()=>{
   }
   originalFilters.clear();
   preview=false;
+  window.removeEventListener('tt-window-changed',onNativeWindow);
+  scheduleNative(true);
  }
  function saveEnabled(flag){
   state.bgTunerEnabled=!!flag;save();
