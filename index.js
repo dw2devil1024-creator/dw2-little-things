@@ -895,7 +895,11 @@ const londonHome=(()=>{
  let active=false,mounted=null,observer=null,chat=null,frame=0,personaModule=null,personaRequested=false;
  const variant=()=>{try{const s=getComputedStyle(document.documentElement);if(s.getPropertyValue('--dw2-moments-home-bridge').trim()==='1')return 'moments';if(s.getPropertyValue('--dw2-lj-home-bridge').trim()==='1')return 'london';}catch{}return '';};
  const config=f=>state[f==='moments'?'momentsHome':'londonHome'];
- const momentsCover='https://2.58sb.cn/file/img/nBAKPVoy.jpg';
+ const momentsCover='https://image.58sb.cn/file/img/g59gLYIH.jpg';
+ // Fixed Moments copy and default cover are owned by the theme; JS binds live data.
+ function themeText(key,fallback){try{const raw=getComputedStyle(document.documentElement).getPropertyValue('--dw2-mh-'+key).trim();if(!raw)return fallback;const value=JSON.parse(raw);return typeof value==='string'&&value.length<=4096?value:fallback;}catch{return fallback;}}
+ const themeRevision=f=>f==='moments'?getComputedStyle(document.documentElement).getPropertyValue('--dw2-mh-home-revision').trim():'';
+
  function readPersona(){if(!personaRequested){personaRequested=true;void import('/scripts/personas.js').then(m=>{personaModule=m;if(active)schedule();}).catch(()=>{});}
   try{const c=globalThis.SillyTavern?.getContext?.(),id=personaModule?.user_avatar;return {name:String(c?.name1||'黛薇儿'),src:id&&typeof c?.getThumbnailUrl==='function'?c.getThumbnailUrl('persona',id):''};}catch{return {name:'黛薇儿',src:''};}
  }
@@ -906,15 +910,15 @@ const londonHome=(()=>{
  function btn(label,fn){const b=el('button','dw2-ljh-action',label);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b;}
  function restore(){if(!mounted)return;const m=mounted;mounted=null;m.root.classList.remove('dw2-ljh-active','dw2-ljh-refined','dw2-ljh-more','dw2-ljh-editorial','dw2-moments-home');clearDirectory(m);m.shortcutParent.insertBefore(m.shortcuts,m.next?.parentNode===m.shortcutParent?m.next:null);m.hero.remove();m.directory.remove();}
  function mount(root,f){
-  const moments=f==='moments';
+  const moments=f==='moments',copyFor=(key,defaultText)=>themeText(key,defaultText);
   const shortcuts=root.querySelector('.welcomeShortcuts'),header=root.querySelector('.welcomeHeaderTitle');
   if(!shortcuts||!header)return;
   const hero=el('section','dw2-ljh-hero'),cover=el('div','dw2-ljh-cover'),img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';img.loading='lazy';
   img.onerror=()=>cover.classList.add('dw2-ljh-cover-error');img.onload=()=>cover.classList.remove('dw2-ljh-cover-error');cover.append(img);
-  const meta=el('div','dw2-ljh-meta');meta.append(el('span','',moments?'PRIVATE DIARY':'THE PRIVATE EDITION'));
-  const title=el('h1','dw2-ljh-title',moments?'Dear Moments.':'London.'),sub=el('div','dw2-ljh-sub',moments?'LIFE, SOFTLY COLLECTED':'THE ART OF EVERYDAY LIFE'),credit=el('div','dw2-ljh-credit','FOR DW2 · BY SYQ');
-  const line=el('div','dw2-ljh-line'),copy=el('span','dw2-ljh-copy',moments?'In ordinary days, we find extraordinary little things.':'Somewhere between the pages, we found a little world of our own.');
-  const directory=el('div','dw2-ljh-directory');directory.append(el('span','',moments?'Little Moments':'Recently Written'),el('small','',moments?'SOMEWHERE IN TIME':'CHAPTERS IN PROGRESS · 1896'));
+  const meta=el('div','dw2-ljh-meta');meta.append(el('span','',moments?copyFor('meta','PRIVATE DIARY'):'THE PRIVATE EDITION'));
+  const title=el('h1','dw2-ljh-title',moments?copyFor('title','Dear Moments.'):'London.'),sub=el('div','dw2-ljh-sub',moments?copyFor('subtitle','LIFE, SOFTLY COLLECTED'):'THE ART OF EVERYDAY LIFE'),credit=el('div','dw2-ljh-credit',moments?copyFor('signature','FOR DW2 · BY SY7'):'FOR DW2 · BY SYQ');
+  const line=el('div','dw2-ljh-line'),copy=el('span','dw2-ljh-copy',moments?copyFor('quote','In ordinary days, we find extraordinary little things.'):'Somewhere between the pages, we found a little world of our own.');
+  const directory=el('div','dw2-ljh-directory');directory.append(el('span','',moments?copyFor('directory','Little Moments'):'Recently Written'),el('small','',moments?copyFor('directory-sub','SOMEWHERE IN TIME'):'CHAPTERS IN PROGRESS · 1896'));
   const shortcutParent=shortcuts.parentNode,next=shortcuts.nextSibling;
   // The archive always appends its real return button to .welcomeShortcuts.
   // Move only that container, not the native handlers or the individual buttons.
@@ -922,11 +926,11 @@ const londonHome=(()=>{
   let profile=null;
   if(moments){const section=el('div','dw2-mh-profile'),portrait=el('div','dw2-mh-portrait'),avatar=el('img'),fallback=el('span','','♡'),words=el('div','dw2-mh-profile-copy'),name=el('strong','dw2-mh-name','黛薇儿');
    avatar.alt='';avatar.hidden=true;avatar.onerror=()=>{avatar.hidden=true;fallback.hidden=false;};avatar.onload=()=>{avatar.hidden=false;fallback.hidden=true;};
-   portrait.append(avatar,fallback);words.append(name,el('span','','Collecting little pieces of happiness.'),el('small','','♡ 仅自己可见 · PRIVATE DIARY'));section.append(portrait,words);hero.append(section);profile={avatar,fallback,name,src:null};
+   portrait.append(avatar,fallback);words.append(name,el('span','',copyFor('profile-quote','Collecting little pieces of happiness.')),el('small','',copyFor('profile-private','♡ 仅自己可见 · PRIVATE DIARY')));section.append(portrait,words);hero.append(section);profile={avatar,fallback,name,src:null};
   }
   hero.append(title,sub,credit,line);root.prepend(hero);header.prepend(directory);
   root.classList.add('dw2-ljh-active','dw2-ljh-refined');if(moments)root.classList.add('dw2-moments-home');
-  mounted={root,hero,cover,img,shortcuts,shortcutParent,next,directory,f,profile,rows:new Map(),headerIcons:[],openRow:null};
+  mounted={root,hero,cover,img,shortcuts,shortcutParent,next,directory,f,revision:themeRevision(f),profile,rows:new Map(),headerIcons:[],openRow:null};
   decorateDirectory(mounted,header);
  }
  function icon(kind){
@@ -1040,14 +1044,14 @@ const londonHome=(()=>{
   if(m.profile){const p=readPersona(),view=m.profile;if(view.name.textContent!==p.name)view.name.textContent=p.name;if(view.src!==p.src){view.src=p.src;view.avatar.hidden=true;view.fallback.hidden=false;if(p.src)view.avatar.src=p.src;else view.avatar.removeAttribute('src');}}
   m.cover.hidden=!cfg.showCover;
   m.cover.style.setProperty('--ljh-cover-height',cfg.height+'px');m.cover.style.setProperty('--ljh-cover-opacity',String(cfg.opacity/100));m.cover.style.setProperty('--ljh-cover-pos',cfg.pos+'%');
-  const src=cfg.link||(m.f==='moments'?momentsCover:defaultCover);if(cfg.showCover&&m.img.getAttribute('src')!==src){m.cover.classList.remove('dw2-ljh-cover-error');m.img.src=src;}
+  const src=cfg.link||(m.f==='moments'?(cleanLink(themeText('cover-url',momentsCover))||momentsCover):defaultCover);if(cfg.showCover&&m.img.getAttribute('src')!==src){m.cover.classList.remove('dw2-ljh-cover-error');m.img.src=src;}
   if(!cfg.showCover)m.img.removeAttribute('src');
 
  }
  function schedule(){if(active&&!frame)frame=requestAnimationFrame(()=>{frame=0;tick();});}
  function tick(){if(!active)return;const c=document.getElementById('chat');if(c!==chat){chat=c;observer?.disconnect();if(chat)observer?.observe(chat,{childList:true});if(document.body)observer?.observe(document.body,{attributes:true,attributeFilter:['class']});}
   const f=variant(),root=f&&!document.body?.classList.contains('jd-bookshelf-home-active')?chat?.querySelector(':scope > .welcomePanel'):null;
-  if(mounted&&(mounted.root!==root||mounted.f!==f))restore();if(root&&!mounted)mount(root,f);paint();
+  if(mounted&&(mounted.root!==root||mounted.f!==f||mounted.revision!==themeRevision(f)))restore();if(root&&!mounted)mount(root,f);paint();
  }
  function init(){if(active)return;active=true;observer=new MutationObserver(schedule);chat=null;tick();}
  function stop(){active=false;observer?.disconnect();observer=null;if(frame)cancelAnimationFrame(frame);frame=0;chat=null;restore();}
@@ -1056,7 +1060,7 @@ const londonHome=(()=>{
   const cfg=config(f);
   function update(k,v){state[key]=clean({...state[key],[k]:v});save();tick();}
   box.append(el('small','',f==='moments'?'仅影响朋友圈原生首页，独立于聊天封面、伦敦与书架。':'仅影响伦敦原生首页，不影响书架、朋友圈或聊天壁纸。天气仍在原顶栏显示。'));
-  if(!supported(f)){box.append(el('small','',f==='moments'?'请导入 Dear Moments V1.2 首页主题。':'请先导入 London V3.6 首页定稿主题。'));return box;}
+  if(!supported(f)){box.append(el('small','',f==='moments'?'请导入 Dear Moments V1.3 首页主题。':'请先导入 London V3.6 首页定稿主题。'));return box;}
   function field(label,type,key,min,max,unit=''){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el('input');input.type=type;input.setAttribute('aria-label',label);row.append(head,input);if(type==='checkbox'){input.checked=cfg[key];input.onchange=()=>update(key,input.checked);}else{input.min=String(min);input.max=String(max);input.step='1';input.value=String(cfg[key]);input.classList.add('dw2-lt-theme-material-input');const out=el('small','',input.value+unit);head.append(out);const progress=()=>input.style.setProperty('--dw2-lt-theme-percent',((Number(input.value)-min)/(max-min)*100)+'%');progress();input.oninput=()=>{out.textContent=input.value+unit;progress();state[f==='moments'?'momentsHome':'londonHome']=clean({...config(f),[key]:Number(input.value)});tick();};input.onchange=()=>update(key,Number(input.value));}return row;}
   box.append(field('显示独立封面','checkbox','showCover'),field('封面高度','range','height',95,320,'px'),field('封面透明度','range','opacity',0,100,'%'),field('封面纵向位置','range','pos',0,100,'%'));
   const link=el('input');link.type='url';link.maxLength=4096;link.placeholder='https://…';link.value=cfg.link;link.setAttribute('aria-label',f==='moments'?'朋友圈首页封面直链':'伦敦首页封面直链');
@@ -1816,7 +1820,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 私人首页 · v1.0.5';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 私人首页 · v1.0.6';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
