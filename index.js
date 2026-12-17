@@ -890,7 +890,7 @@ const londonHome=(()=>{
  const defaults={enabled:true,showCover:true,link:'',height:185,opacity:100,pos:47};
  const limit=(v,min,max,d)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
  function cleanLink(v){if(typeof v!=='string'||v.length>4096)return '';try{const u=new URL(v.trim());return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
- function clean(x){return {enabled:x?.enabled!==false,showCover:x?.showCover!==false,link:cleanLink(x?.link),height:limit(x?.height,95,320,185),opacity:limit(x?.opacity,0,100,100),pos:limit(x?.pos,0,100,47)};}
+ function clean(x){return {enabled:true,showCover:x?.showCover!==false,link:cleanLink(x?.link),height:limit(x?.height,95,320,185),opacity:limit(x?.opacity,0,100,100),pos:limit(x?.pos,0,100,47)};}
  let cfg=state.londonHome=clean(state.londonHome),active=false,mounted=null,observer=null,chat=null,frame=0;
  const defaultCover='https://image.58sb.cn/file/img/H2fWq6Fl.jpg';
  // User-selected London homepage cover. A saved custom link still takes precedence.
@@ -967,16 +967,60 @@ const londonHome=(()=>{
   for(const [sel,kind] of [['.recentChatsSettings','settings'],['.hideRecentChats','close'],['.showRecentChats','open']]){
    const n=header.querySelector(sel);if(n){const s=icon(kind);n.append(s);m.headerIcons.push(s);}
   }
+  m.settingsButton=header.querySelector('.recentChatsSettings');
+  m.settingsClick=e=>{if(m.nativeFallback)return;e.preventDefault();e.stopImmediatePropagation();void recentSettings(m);};
+  m.settingsButton?.addEventListener('click',m.settingsClick,true);
   m.outside=e=>{if(m.openRow&&!m.openRow.row.contains(e.target))closeRow(m);};
   m.escape=e=>{if(e.key==='Escape'&&m.openRow){e.stopPropagation();closeRow(m,true);}};
+  m.moreClick=e=>{if(e.target.closest('button.showMoreChats'))syncMore(m);};m.root.addEventListener('click',m.moreClick);
   document.addEventListener('pointerdown',m.outside,true);m.root.addEventListener('keydown',m.escape);
   decorateRows(m);
  }
  function clearDirectory(m){
-  closeRow(m);document.removeEventListener('pointerdown',m.outside,true);m.root.removeEventListener('keydown',m.escape);
+  closeRow(m);m.settingsButton?.removeEventListener('click',m.settingsClick,true);document.removeEventListener('pointerdown',m.outside,true);m.root.removeEventListener('keydown',m.escape);m.root.removeEventListener('click',m.moreClick);
   for(const rec of m.rows.values())restoreRow(rec);m.rows.clear();for(const s of m.headerIcons)s.remove();
+  for(const b of m.root.querySelectorAll('button.showMoreChats')){b.querySelector('.dw2-ljh-more-label')?.remove();b.removeAttribute('aria-expanded');}
  }
- function paint(){if(!mounted)return;const m=mounted;decorateRows(m);
+ let settingsBusy=false;
+ function recentCounts(max,collapsed){const a=Number(max),b=Number(collapsed);return Number.isInteger(a)&&Number.isInteger(b)&&a>=1&&a<=1000&&b>=1&&b<=a?{maxDisplayed:a,collapsedDisplayed:b}:null;}
+ async function recentSettings(m){
+  if(settingsBusy||mounted!==m)return;settingsBusy=true;
+  let modules;
+  try{modules=await Promise.all([import('/scripts/popup.js'),import('/scripts/util/AccountStorage.js'),import('/scripts/welcome-screen.js')]);}
+  catch(error){settingsBusy=false;if(mounted===m&&m.settingsButton?.isConnected){m.nativeFallback=true;try{m.settingsButton.click();}finally{m.nativeFallback=false;}}return;}
+  try{
+   if(mounted!==m)return;
+   const [{callGenericPopup,POPUP_TYPE,POPUP_RESULT},{accountStorage},{openWelcomeScreen}]=modules;
+   const key='recentChatsSettings';let current={maxDisplayed:15,collapsedDisplayed:3};
+   try{const p=JSON.parse(accountStorage.getItem(key)||'null');current=recentCounts(p?.maxDisplayed,p?.collapsedDisplayed)||current;}catch{}
+   let saved=false;
+   await callGenericPopup('<div class="dw2-ljh-recent-settings-title">最近聊天设置</div><small>例如最多 15 条，折叠显示 5 条。只有存在更多记录时才会出现底部展开入口。</small>',POPUP_TYPE.CONFIRM,null,{
+    okButton:'保存',cancelButton:'取消',
+    customInputs:[{id:'maxRecentChats',type:'number',label:'最多最近聊天数',defaultState:String(current.maxDisplayed),min:1,max:1000,step:1},{id:'collapsedRecentChats',type:'number',label:'折叠时显示的最近聊天数',defaultState:String(current.collapsedDisplayed),min:1,max:1000,step:1}],
+    onClosing:popup=>{
+     if(popup.result!==POPUP_RESULT.AFFIRMATIVE)return true;
+     if(mounted!==m){notify('首页已切换，本次未保存。','warning');return true;}
+     const next=recentCounts(popup.inputResults.get('maxRecentChats'),popup.inputResults.get('collapsedRecentChats'));
+     if(!next){notify('请输入 1–1000 的整数，折叠数量不能超过最多数量。','warning');return false;}
+     try{accountStorage.setItem(key,JSON.stringify(next));const check=JSON.parse(accountStorage.getItem(key)||'null');if(check?.maxDisplayed!==next.maxDisplayed||check?.collapsedDisplayed!==next.collapsedDisplayed)throw Error('未能确认保存');saved=true;return true;}catch(err){notify('最近聊天设置保存失败：'+(err.message||err),'warning');return false;}
+    }
+   });
+   if(saved&&mounted===m&&m.root.isConnected){
+    const c=m.root.parentElement,scroll=c?.scrollTop||0;
+    await openWelcomeScreen({force:true,expand:false});tick();
+    if(c?.isConnected&&c.querySelector(':scope > .welcomePanel'))c.scrollTop=Math.min(scroll,Math.max(0,c.scrollHeight-c.clientHeight));
+   }
+  }catch(error){notify('最近聊天设置未能完成：'+(error.message||error),'warning');}
+  finally{settingsBusy=false;}
+ }
+ function syncMore(m){
+  const b=m.root.querySelector('button.showMoreChats');if(!b)return;
+  if(!b.querySelector('.dw2-ljh-more-label'))b.append(el('span','dw2-ljh-more-label',''));
+  const expanded=b.classList.contains('rotated'),label=b.querySelector('.dw2-ljh-more-label'),word=expanded?'COLLAPSE STORIES':'VIEW MORE STORIES';
+  if(label.textContent!==word)label.textContent=word;
+  b.setAttribute('aria-expanded',String(expanded));
+ }
+ function paint(){if(!mounted)return;const m=mounted;decorateRows(m);syncMore(m);
   m.cover.hidden=!cfg.showCover;
   m.cover.style.setProperty('--ljh-cover-height',cfg.height+'px');m.cover.style.setProperty('--ljh-cover-opacity',String(cfg.opacity/100));m.cover.style.setProperty('--ljh-cover-pos',cfg.pos+'%');
   const src=cfg.link||defaultCover;if(cfg.showCover&&m.img.getAttribute('src')!==src){m.cover.classList.remove('dw2-ljh-cover-error');m.img.src=src;}
@@ -985,7 +1029,7 @@ const londonHome=(()=>{
  }
  function schedule(){if(active&&!frame)frame=requestAnimationFrame(()=>{frame=0;tick();});}
  function tick(){if(!active)return;const c=document.getElementById('chat');if(c!==chat){chat=c;observer?.disconnect();if(chat)observer?.observe(chat,{childList:true});if(document.body)observer?.observe(document.body,{attributes:true,attributeFilter:['class']});}
-  const root=cfg.enabled&&supported()&&!document.body?.classList.contains('jd-bookshelf-home-active')?chat?.querySelector(':scope > .welcomePanel'):null;
+  const root=supported()&&!document.body?.classList.contains('jd-bookshelf-home-active')?chat?.querySelector(':scope > .welcomePanel'):null;
   if(mounted&&mounted.root!==root)restore();if(root&&!mounted)mount(root);paint();
  }
  function init(){if(active)return;active=true;observer=new MutationObserver(schedule);chat=null;tick();}
@@ -994,9 +1038,9 @@ const londonHome=(()=>{
  function buildSettings(){
   const box=el('div','dw2-lt-studio-content');
   box.append(el('small','','仅影响伦敦原生首页，不影响书架、朋友圈或聊天壁纸。天气仍在原顶栏显示。'));
-  if(!supported()){box.append(el('small','','请先导入 London V3.5 首页联动主题。'));return box;}
+  if(!supported()){box.append(el('small','','请先导入 London V3.6 首页定稿主题。'));return box;}
   function field(label,type,key,min,max,unit=''){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el('input');input.type=type;input.setAttribute('aria-label',label);row.append(head,input);if(type==='checkbox'){input.checked=cfg[key];input.onchange=()=>update(key,input.checked);}else{input.min=String(min);input.max=String(max);input.step='1';input.value=String(cfg[key]);input.classList.add('dw2-lt-theme-material-input');const out=el('small','',input.value+unit);head.append(out);const progress=()=>input.style.setProperty('--dw2-lt-theme-percent',((Number(input.value)-min)/(max-min)*100)+'%');progress();input.oninput=()=>{out.textContent=input.value+unit;progress();cfg=state.londonHome=clean({...cfg,[key]:Number(input.value)});tick();};input.onchange=()=>update(key,Number(input.value));}return row;}
-  box.append(field('启用杂志首页','checkbox','enabled'),field('显示独立封面','checkbox','showCover'),field('封面高度','range','height',95,320,'px'),field('封面透明度','range','opacity',0,100,'%'),field('封面纵向位置','range','pos',0,100,'%'));
+  box.append(field('显示独立封面','checkbox','showCover'),field('封面高度','range','height',95,320,'px'),field('封面透明度','range','opacity',0,100,'%'),field('封面纵向位置','range','pos',0,100,'%'));
   const link=el('input');link.type='url';link.maxLength=4096;link.placeholder='https://…';link.value=cfg.link;link.setAttribute('aria-label','伦敦首页封面直链');
   const actions=el('div','dw2-lt-studio-actions');
   const apply=btn('应用链接',()=>{const u=cleanLink(link.value);if(!u){notify('请输入有效的 HTTPS 图片直链','warning');return;}update('link',u);});
@@ -1753,7 +1797,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 杂志首页 · v1.0.3';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 杂志首页 · v1.0.4';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
