@@ -1046,22 +1046,52 @@ html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw
  flex:1 1 0!important;min-width:0!important;font-size:clamp(13px,3.8vw,18px)!important;
  line-height:1.23!important;white-space:normal!important;overflow-wrap:break-word!important;
 }
-html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts{
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-meta>.welcomeShortcuts{
  flex:0 0 auto!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;
  flex-wrap:nowrap!important;gap:0!important;width:auto!important;min-width:0!important;max-width:100%!important;
  margin:0!important;padding:0!important;
 }
-html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts:not(:has(>#jd-bookshelf-return)){
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-meta>.welcomeShortcuts:not(:has(>#jd-bookshelf-return)){
  display:none!important;
 }
-html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts>:not(#jd-bookshelf-return){
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-meta>.welcomeShortcuts>:not(#jd-bookshelf-return){
  display:none!important;
 }
-html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts>#jd-bookshelf-return{
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-meta>.welcomeShortcuts>#jd-bookshelf-return{
  display:inline-flex!important;flex:0 0 auto!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;
  gap:0!important;width:auto!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:34px!important;
  padding:3px 0 3px 4px!important;margin:0!important;border:0!important;background:none!important;box-shadow:none!important;
  color:var(--ljh-gold)!important;opacity:1!important;font-size:11px!important;white-space:nowrap!important;
 }
-html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts>#jd-bookshelf-return>i{display:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-meta>.welcomeShortcuts>#jd-bookshelf-return>i{display:none!important;}
 html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-hero{margin-bottom:8px!important;}
+
+/* London editorial directory · 1896. Original TT row and button events remain intact. */
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .dw2-ljh-meta{align-items:center!important;min-height:30px!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .dw2-ljh-line{display:block!important;text-align:left!important;padding:10px 1px 7px!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .dw2-ljh-line>.dw2-ljh-copy{display:block!important;width:100%!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial > .welcomeHeaderTitle{gap:3px!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .dw2-ljh-directory>span{font-family:'Cormorant Garamond',Georgia,serif!important;font-style:italic!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .dw2-ljh-directory>small{font-size:clamp(7px,2.05vw,9px)!important;letter-spacing:.10em!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial > .welcomeHeaderTitle>.mes_button{width:29px!important;min-width:29px!important;height:36px!important;min-height:36px!important;align-items:center!important;justify-content:center!important;padding:0!important;margin:0!important;color:var(--ljh-gold)!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial > .welcomeHeaderTitle>.mes_button:has(>.dw2-ljh-fine-icon)>i{display:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .dw2-ljh-fine-icon{display:block!important;width:15px!important;height:15px!important;flex:none!important;pointer-events:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready:not(.hidden){gap:9px!important;padding:10px 1px!important;overflow:visible!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready>.avatar{width:42px!important;min-width:42px!important;flex:0 0 42px!important;height:58px!important;border-radius:2px!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready>.avatar>img{object-fit:cover!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatNameContainer{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:3px!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatName{display:block!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatName>span{display:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatName .characterName{font-size:14px!important;font-weight:500!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatDate{font-family:Georgia,serif!important;font-size:10px!important;letter-spacing:.045em!important;color:var(--ljh-gold)!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatStats{display:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatMessageContainer{margin-top:5px!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatMessage{font-size:11px!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatActions{display:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready.dw2-ljh-row-open .chatActions{display:flex!important;position:static!important;justify-content:flex-end!important;gap:6px!important;margin:3px 0 0!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatActions>button{width:30px!important;min-width:30px!important;height:34px!important;min-height:34px!important;color:var(--ljh-gold)!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .chatActions>button:has(>.dw2-ljh-fine-icon)>i{display:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready>.dw2-ljh-row-more{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 30px!important;width:30px!important;min-width:30px!important;height:38px!important;min-height:38px!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--ljh-gold)!important;cursor:pointer!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready.dw2-ljh-row-open>.dw2-ljh-row-more{opacity:1!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready .recentChatPinned{font-size:9px!important;}
+@media(max-width:350px){html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .recentChat.dw2-ljh-row-ready:not(.hidden){gap:6px!important;}html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined.dw2-ljh-editorial .dw2-ljh-directory>small{letter-spacing:.02em!important;}}

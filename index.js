@@ -897,24 +897,86 @@ const londonHome=(()=>{
  const supported=()=>{try{return getComputedStyle(document.documentElement).getPropertyValue('--dw2-lj-home-bridge').trim()==='1';}catch{return false;}};
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
  function btn(label,fn){const b=el('button','dw2-ljh-action',label);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b;}
- function restore(){if(!mounted)return;const m=mounted;mounted=null;m.root.classList.remove('dw2-ljh-active','dw2-ljh-refined','dw2-ljh-more');m.shortcutParent.insertBefore(m.shortcuts,m.next?.parentNode===m.shortcutParent?m.next:null);m.hero.remove();m.directory.remove();}
+ function restore(){if(!mounted)return;const m=mounted;mounted=null;m.root.classList.remove('dw2-ljh-active','dw2-ljh-refined','dw2-ljh-more','dw2-ljh-editorial');clearDirectory(m);m.shortcutParent.insertBefore(m.shortcuts,m.next?.parentNode===m.shortcutParent?m.next:null);m.hero.remove();m.directory.remove();}
  function mount(root){
   const shortcuts=root.querySelector('.welcomeShortcuts'),header=root.querySelector('.welcomeHeaderTitle');
   if(!shortcuts||!header)return;
   const hero=el('section','dw2-ljh-hero'),cover=el('div','dw2-ljh-cover'),img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';img.loading='lazy';
   img.onerror=()=>cover.classList.add('dw2-ljh-cover-error');img.onload=()=>cover.classList.remove('dw2-ljh-cover-error');cover.append(img);
-  const meta=el('div','dw2-ljh-meta');meta.append(el('span','','THE PRIVATE EDITION'),el('span','','EST. 2026'));
+  const meta=el('div','dw2-ljh-meta');meta.append(el('span','','THE PRIVATE EDITION'));
   const title=el('h1','dw2-ljh-title','London.'),sub=el('div','dw2-ljh-sub','THE ART OF EVERYDAY LIFE'),credit=el('div','dw2-ljh-credit','FOR DW2 · BY SYQ');
   const line=el('div','dw2-ljh-line'),copy=el('span','dw2-ljh-copy','Somewhere between the pages, we found a little world of our own.');
-  const directory=el('div','dw2-ljh-directory');directory.append(el('span','','Recently Written'),el('small','','CHAPTERS IN PROGRESS'));
+  const directory=el('div','dw2-ljh-directory');directory.append(el('span','','Recently Written'),el('small','','CHAPTERS IN PROGRESS · 1896'));
   const shortcutParent=shortcuts.parentNode,next=shortcuts.nextSibling;
   // The archive always appends its real return button to .welcomeShortcuts.
   // Move only that container, not the native handlers or the individual buttons.
-  line.append(copy,shortcuts);hero.append(cover,meta,title,sub,credit,line);root.prepend(hero);header.prepend(directory);
+  meta.append(shortcuts);line.append(copy);hero.append(cover,meta,title,sub,credit,line);root.prepend(hero);header.prepend(directory);
   root.classList.add('dw2-ljh-active','dw2-ljh-refined');
-  mounted={root,hero,cover,img,shortcuts,shortcutParent,next,directory};
+  mounted={root,hero,cover,img,shortcuts,shortcutParent,next,directory,rows:new Map(),headerIcons:[],openRow:null};
+  decorateDirectory(mounted,header);
  }
- function paint(){if(!mounted)return;const m=mounted;
+ function icon(kind){
+  const paths={
+   settings:'<circle cx="12" cy="12" r="3"/><path d="M10 3h4l.6 2.6 2 .9 2.3-1.4 2 3.5-2 1.8v2.2l2 1.8-2 3.5-2.3-1.4-2 .9L14 21h-4l-.6-2.6-2-.9-2.3 1.4-2-3.5 2-1.8v-2.2l-2-1.8 2-3.5 2.3 1.4 2-.9Z"/>',
+   close:'<path d="m6 6 12 12M18 6 6 18"/>',
+   open:'<path d="m6 9 6 6 6-6"/>',
+   more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+   pin:'<path d="m16 3 5 5-3 1-4 5v3l-3 1-2-2-5 5m5-5-3-3 1-3h3l5-4z"/>',
+   edit:'<path d="m5 16-1 4 4-1L20 7l-3-3L5 16ZM14 7l3 3M4 4h7"/>',
+   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>'
+  };
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','dw2-ljh-fine-icon');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.4');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=paths[kind]||'';return s;
+ }
+ function closeRow(m,focus=false){
+  const rec=m.openRow;if(!rec)return;m.openRow=null;rec.row.classList.remove('dw2-ljh-row-open');rec.more.setAttribute('aria-expanded','false');if(focus&&rec.more.isConnected)rec.more.focus({preventScroll:true});
+ }
+ function formatDate(node){
+  const raw=node.textContent.trim(),long=node.getAttribute('title')||'';
+  // The English month order is explicit; leave unrecognized locale formats untouched.
+  const iso=raw.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
+  const us=raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  let d=long?new Date(long):new Date(NaN);
+  if(!Number.isFinite(d.getTime())&&(iso||us)){const y=Number(iso?iso[1]:us[3]),month=Number(iso?iso[2]:us[1]),day=Number(iso?iso[3]:us[2]);const trial=new Date(y,month-1,day);if(trial.getFullYear()===y&&trial.getMonth()===month-1&&trial.getDate()===day)d=trial;}
+  return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'}).format(d).toUpperCase():raw;
+ }
+ function restoreRow(rec){
+  rec.row.classList.remove('dw2-ljh-row-open','dw2-ljh-row-ready');rec.more.remove();rec.actions?.removeEventListener('click',rec.actionClick);
+  for(const s of rec.icons)s.remove();
+  if(rec.date&&rec.date.textContent===rec.formatted)rec.date.textContent=rec.original;
+ }
+ function decorateRows(m){
+  const list=m.root.querySelector('.recentChatList');if(!list)return;
+  for(const [row,rec] of m.rows)if(!list.contains(row)){if(m.openRow===rec)closeRow(m);restoreRow(rec);m.rows.delete(row);}
+  for(const row of list.querySelectorAll('.recentChat')){
+   if(m.rows.has(row))continue;
+   const actions=row.querySelector('.chatActions'),info=row.querySelector('.recentChatInfo');if(!actions||!info)continue;
+   const more=el('button','dw2-ljh-row-more');more.type='button';more.title='故事管理';more.setAttribute('aria-label','故事管理');more.setAttribute('aria-expanded','false');more.append(icon('more'));
+   const date=row.querySelector('.chatDate'),original=date?.textContent||'',formatted=date?formatDate(date):'';
+   if(date)date.textContent=formatted;
+   const icons=[];for(const [sel,kind] of [['.pinChat','pin'],['.renameChat','edit'],['.deleteChat','trash']]){const b=actions.querySelector(sel);if(b){const s=icon(kind);b.append(s);icons.push(s);}}
+   const rec={row,more,actions,date,original,formatted,icons,actionClick:null};
+   more.onclick=e=>{e.preventDefault();e.stopPropagation();const was=m.openRow===rec;closeRow(m);if(!was){m.openRow=rec;row.classList.add('dw2-ljh-row-open');more.setAttribute('aria-expanded','true');}};
+   // Native handlers execute on the original buttons, including delete confirmation.
+   rec.actionClick=e=>{if(e.target.closest('button'))closeRow(m);};
+   actions.addEventListener('click',rec.actionClick);
+   row.append(more);row.classList.add('dw2-ljh-row-ready');m.rows.set(row,rec);
+  }
+ }
+ function decorateDirectory(m,header){
+  m.root.classList.add('dw2-ljh-editorial');
+  for(const [sel,kind] of [['.recentChatsSettings','settings'],['.hideRecentChats','close'],['.showRecentChats','open']]){
+   const n=header.querySelector(sel);if(n){const s=icon(kind);n.append(s);m.headerIcons.push(s);}
+  }
+  m.outside=e=>{if(m.openRow&&!m.openRow.row.contains(e.target))closeRow(m);};
+  m.escape=e=>{if(e.key==='Escape'&&m.openRow){e.stopPropagation();closeRow(m,true);}};
+  document.addEventListener('pointerdown',m.outside,true);m.root.addEventListener('keydown',m.escape);
+  decorateRows(m);
+ }
+ function clearDirectory(m){
+  closeRow(m);document.removeEventListener('pointerdown',m.outside,true);m.root.removeEventListener('keydown',m.escape);
+  for(const rec of m.rows.values())restoreRow(rec);m.rows.clear();for(const s of m.headerIcons)s.remove();
+ }
+ function paint(){if(!mounted)return;const m=mounted;decorateRows(m);
   m.cover.hidden=!cfg.showCover;
   m.cover.style.setProperty('--ljh-cover-height',cfg.height+'px');m.cover.style.setProperty('--ljh-cover-opacity',String(cfg.opacity/100));m.cover.style.setProperty('--ljh-cover-pos',cfg.pos+'%');
   const src=cfg.link||defaultCover;if(cfg.showCover&&m.img.getAttribute('src')!==src){m.cover.classList.remove('dw2-ljh-cover-error');m.img.src=src;}
@@ -1691,7 +1753,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 杂志首页 · v1.0.2';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 杂志首页 · v1.0.3';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
