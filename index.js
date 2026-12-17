@@ -76,11 +76,12 @@ const background=(()=>{
   }
  }
 
- // TT 2.5.1 iOS native backdrop experiment. The original CSS overlay remains
- // the live preview; only the native strips use a dimmed local image.
+ // TT 2.5.1 iOS native backdrop experiment. Hold the CSS brightness until
+ // native strips are published; only native strips use a dimmed local image.
  // Do not replace #bg1, chat metadata, or the selected wallpaper.
  let nativeTimer=0,nativeEpoch=0,nativeWanted='',nativeOwned=false,nativeChain=Promise.resolve(),nativeSlot=0;
- let nativeId='';
+ let nativeId='',nativePaintSource='',nativePaintBright=100;
+ let nativeObserver=null,nativeReadTimer=0;
  const nativeFolder='DW2-Backdrop-Cache';
  function nativeHost(){
   const tt=window.__TAURITAVERN__;
@@ -135,6 +136,18 @@ const background=(()=>{
   if(String(uploaded?.path||'').replace(/^\/+/,'')!==expected)throw Error('Unexpected native backdrop cache path');
   return '/'+expected;
  }
+ function setBrightnessLayer(layer,bright,synchronized){
+  if(!layer)return;
+  if(synchronized)layer.style.setProperty('transition','none','important');
+  else layer.style.removeProperty('transition');
+  layer.style.setProperty('background-color','rgba(0, 0, 0, '+(100-bright)/100+')');
+ }
+ function paintNative(input,bright){
+  nativePaintSource=input.source;nativePaintBright=bright;
+  if(!active)return;
+  const now=nativeInput();
+  if(now?.source===input.source)setBrightnessLayer(byId(OVERLAY),bright,true);
+ }
  function scheduleNative(force=false){
   const tt=nativeHost();
   if(!tt)return;
@@ -146,9 +159,10 @@ const background=(()=>{
   // fitting modes only. Never upload external URLs or animate cached images.
   const supported=!!input.url&&/\.(jpe?g|png)$/i.test(input.url.pathname)&&/^(cover|contain|100% 100%)$/.test(input.size);
   const dim=bright<100&&supported;
-  if(!dim&&!nativeOwned&&!nativeWanted)return;
+  const hold=active&&supported;
+  if(!dim&&!nativeOwned&&!nativeWanted)return false;
   const key=JSON.stringify([input.source,input.visible,input.size,input.position,input.geometry,input.color,dim?bright:100]);
-  if(!force&&key===nativeWanted)return;
+  if(!force&&key===nativeWanted)return hold;
   nativeWanted=key;
   const epoch=++nativeEpoch;
   clearTimeout(nativeTimer);
@@ -177,9 +191,17 @@ const background=(()=>{
      wallpaper:{resourcePath:path,size:input.size,position:input.position}
     }});
     nativeOwned=dim;
+    // A new request can arrive during native decoding. Match the brightness
+    // actually published to this wallpaper, then let the queued request win.
+    if(supported)paintNative(input,dim?bright:100);
     console.info('[DW2 native backdrop]',dim?'brightness '+bright+'%':'original restored');
-   }).catch(error=>{console.warn('[DW2 native backdrop] Sync failed:',error);});
-  },force?360:420);
+   }).catch(error=>{
+    console.warn('[DW2 native backdrop] Sync failed:',error);
+    // Never freeze the slider's visible effect on bridge failure.
+    if(epoch===nativeEpoch&&active&&supported)paintNative(input,bright);
+   });
+  },force?180:200);
+  return hold;
  }
  function onNativeWindow(){if(active)scheduleNative(true)}
 
@@ -196,14 +218,17 @@ const background=(()=>{
   if(!active)return;
   const layer=ensureOverlay();
   if(layer){
-   const alpha=preview?0:(100-values.bright)/100;
+   const bright=preview?100:values.bright;
    const blur=preview?0:(100-values.clarity)*0.15;
-   layer.style.setProperty('background-color','rgba(0, 0, 0, '+alpha+')');
+   const held=scheduleNative();
+   if(held){
+    const source=nativeInput()?.source;
+    setBrightnessLayer(layer,source===nativePaintSource?nativePaintBright:100,true);
+   }else setBrightnessLayer(layer,bright,false);
    layer.style.setProperty('--dw2-lt-bg-backdrop',blur>0?'blur('+blur+'px)':'none');
   }
   keepNeutralFilter();
   updateControls();
-  scheduleNative();
  }
  function resetIndicators(){
   if(!panel)return;
@@ -242,12 +267,20 @@ const background=(()=>{
   currentKey=imageKey();
   load();
   apply();
+  if(nativeHost()){
+   nativeObserver=new MutationObserver(()=>{
+    clearTimeout(nativeReadTimer);
+    nativeReadTimer=setTimeout(()=>{if(active)readNewImage()},55);
+   });
+   for(const el of layers())nativeObserver.observe(el,{attributes:true,attributeFilter:['style','class']});
+  }
   watch=window.setInterval(()=>{if(active&&document.visibilityState!=='hidden')readNewImage()},1500);
   return true;
  }
  function stop(){
   active=false;
   if(watch){clearInterval(watch);watch=0}
+  nativeObserver?.disconnect();nativeObserver=null;clearTimeout(nativeReadTimer);nativeReadTimer=0;
   panel?.remove();panel=null;
   byId(OVERLAY)?.remove();
   for(const [el,record] of originalFilters){

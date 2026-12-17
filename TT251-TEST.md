@@ -1,3 +1,6 @@
 # TT 2.5.1 iOS native wallpaper experiment
 
 Test branch only. Main v1.0.8 unchanged. On iOS host ABI 2 with tt-window-background, static local JPG/PNG and cover/contain/stretch fitting, brightness uses the existing CSS overlay for live preview and a dimmed image for native backdrop after 420ms idle. Clarity stays on the old CSS path: set clarity 100 for seam testing. Original wallpaper and chat metadata never changed. Native sync uses internal 2.5.1 commands, not a stable extension contract. Cache has two alternating PNG files per browser installation in user/images/DW2-Backdrop-Cache; no original or user images deleted. No network service used. Disable restores the original native backdrop; if not, reload TT. No real-device testing by author yet. Check console for [DW2 native backdrop].
+
+## beta.2
+Hold web brightness at its last published value (or original on a newly selected image) until the native backdrop command returns. Remove CSS brightness transition on supported local iOS wallpapers. Debounce 200ms, observe background changes with a 55ms debounce; retain the original fallback. Native host clears its old strips before decode; exact frame-atomic rendering and absence of flicker are not guaranteed. Clarity remains unchanged. Slider value and storage remain immediate. No real-device test by author.
