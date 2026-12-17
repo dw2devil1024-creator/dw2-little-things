@@ -892,26 +892,12 @@ const londonHome=(()=>{
  function cleanLink(v){if(typeof v!=='string'||v.length>4096)return '';try{const u=new URL(v.trim());return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
  function clean(x){return {enabled:x?.enabled!==false,showCover:x?.showCover!==false,link:cleanLink(x?.link),height:limit(x?.height,95,320,185),opacity:limit(x?.opacity,0,100,100),pos:limit(x?.pos,0,100,47)};}
  let cfg=state.londonHome=clean(state.londonHome),active=false,mounted=null,observer=null,chat=null,frame=0;
- const defaultCover='https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/The_John_Rylands_Library_Reading_Room_%2850048784892%29.jpg/960px-The_John_Rylands_Library_Reading_Room_%2850048784892%29.jpg';
- // Photo: Michael D Beckwith, John Rylands Library Reading Room, CC0 1.0.
+ const defaultCover='https://image.58sb.cn/file/img/H2fWq6Fl.jpg';
+ // User-selected London homepage cover. A saved custom link still takes precedence.
  const supported=()=>{try{return getComputedStyle(document.documentElement).getPropertyValue('--dw2-lj-home-bridge').trim()==='1';}catch{return false;}};
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
- const icons={
-  role:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M17 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5v1"/>',
-  settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--ljh-tool-fill,transparent)"/><circle cx="15" cy="17" r="2.5" fill="var(--ljh-tool-fill,transparent)"/>',
-  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
-  moon:'<path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>',
-  cloud:'<path d="M6 18h12a4 4 0 0 0 0-8 6 6 0 0 0-11-1 4.5 4.5 0 0 0-1 9Z"/>',
-  fog:'<path d="M6 14h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1M3 18h18M6 22h12"/>',
-  rain:'<path d="M6 14h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1 4 4 0 0 0-1 8ZM8 17l-2 4m7-4-2 4m7-4-2 4"/>',
-  snow:'<path d="M12 2v20M3 7l18 10M3 17 21 7"/>',
-  storm:'<path d="M6 13h12a3.5 3.5 0 0 0 0-7 6 6 0 0 0-11-1 4 4 0 0 0-1 8M13 12l-4 6h4l-2 5"/>'
- };
- function icon(kind){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','dw2-ljh-icon');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.45');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=icons[kind]||'';return s;}
- function btn(label,fn,kind){const b=el('button','dw2-ljh-action');b.type='button';b.setAttribute('aria-label',label);if(kind)b.append(icon(kind));b.append(el('span','',label));b.onclick=fn;return b;}
- function nativeDrawer(id){const toggle=document.querySelector(id+' > .drawer-toggle');if(!toggle){notify('当前版本未找到此原生入口，请使用顶部菜单。','warning');return;}toggle.click();}
- function restore(){if(!mounted)return;const m=mounted;mounted=null;m.root.classList.remove('dw2-ljh-active','dw2-ljh-more');m.shortcutParent.insertBefore(m.shortcuts,m.next?.parentNode===m.shortcutParent?m.next:null);m.role.remove();m.settings.remove();m.hero.remove();m.directory.remove();}
+ function btn(label,fn){const b=el('button','dw2-ljh-action',label);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b;}
+ function restore(){if(!mounted)return;const m=mounted;mounted=null;m.root.classList.remove('dw2-ljh-active','dw2-ljh-refined','dw2-ljh-more');m.shortcutParent.insertBefore(m.shortcuts,m.next?.parentNode===m.shortcutParent?m.next:null);m.hero.remove();m.directory.remove();}
  function mount(root){
   const shortcuts=root.querySelector('.welcomeShortcuts'),header=root.querySelector('.welcomeHeaderTitle');
   if(!shortcuts||!header)return;
@@ -919,23 +905,21 @@ const londonHome=(()=>{
   img.onerror=()=>cover.classList.add('dw2-ljh-cover-error');img.onload=()=>cover.classList.remove('dw2-ljh-cover-error');cover.append(img);
   const meta=el('div','dw2-ljh-meta');meta.append(el('span','','THE PRIVATE EDITION'),el('span','','EST. 2026'));
   const title=el('h1','dw2-ljh-title','London.'),sub=el('div','dw2-ljh-sub','THE ART OF EVERYDAY LIFE'),credit=el('div','dw2-ljh-credit','FOR DW2 · BY SYQ');
-  const line=el('div','dw2-ljh-line'),copy=el('span','dw2-ljh-copy','A little life between the lines.'),weather=el('span','dw2-ljh-weather');line.append(copy,weather);
-  const moreRow=el('div','dw2-ljh-more-row'),version=el('span','dw2-ljh-version',root.querySelector('.welcomeHeaderVersionDisplay')?.textContent?.trim()||''),more=btn('更多',()=>{const open=root.classList.toggle('dw2-ljh-more');more.setAttribute('aria-expanded',String(open));},'more');more.classList.add('dw2-ljh-more-button');more.setAttribute('aria-expanded','false');moreRow.append(version,more);
+  const line=el('div','dw2-ljh-line'),copy=el('span','dw2-ljh-copy','Somewhere between the pages, we found a little world of our own.');
   const directory=el('div','dw2-ljh-directory');directory.append(el('span','','Recently Written'),el('small','','CHAPTERS IN PROGRESS'));
-  const role=btn('角色',()=>nativeDrawer('#rightNavHolder'),'role'),settings=btn('设置',()=>nativeDrawer('#user-settings-button'),'settings');
-  role.classList.add('dw2-ljh-role');settings.classList.add('dw2-ljh-settings');
   const shortcutParent=shortcuts.parentNode,next=shortcuts.nextSibling;
-  shortcuts.append(role,settings);hero.append(cover,meta,title,sub,credit,line,shortcuts,moreRow);root.prepend(hero);header.prepend(directory);
-  root.classList.add('dw2-ljh-active');
-  mounted={root,hero,cover,img,weather,shortcuts,shortcutParent,next,role,settings,directory,weatherSig:''};
+  // The archive always appends its real return button to .welcomeShortcuts.
+  // Move only that container, not the native handlers or the individual buttons.
+  line.append(copy,shortcuts);hero.append(cover,meta,title,sub,credit,line);root.prepend(hero);header.prepend(directory);
+  root.classList.add('dw2-ljh-active','dw2-ljh-refined');
+  mounted={root,hero,cover,img,shortcuts,shortcutParent,next,directory};
  }
  function paint(){if(!mounted)return;const m=mounted;
   m.cover.hidden=!cfg.showCover;
   m.cover.style.setProperty('--ljh-cover-height',cfg.height+'px');m.cover.style.setProperty('--ljh-cover-opacity',String(cfg.opacity/100));m.cover.style.setProperty('--ljh-cover-pos',cfg.pos+'%');
   const src=cfg.link||defaultCover;if(cfg.showCover&&m.img.getAttribute('src')!==src){m.cover.classList.remove('dw2-ljh-cover-error');m.img.src=src;}
   if(!cfg.showCover)m.img.removeAttribute('src');
-  const w=journalHeader.homeWeather(),date=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short'}).format(new Date()),sig=JSON.stringify([w,date]);
-  if(sig!==m.weatherSig){m.weatherSig=sig;m.weather.replaceChildren();if(w?.kind&&icons[w.kind])m.weather.append(icon(w.kind));m.weather.append(el('span','',w?.text||date));}
+
  }
  function schedule(){if(active&&!frame)frame=requestAnimationFrame(()=>{frame=0;tick();});}
  function tick(){if(!active)return;const c=document.getElementById('chat');if(c!==chat){chat=c;observer?.disconnect();if(chat)observer?.observe(chat,{childList:true});if(document.body)observer?.observe(document.body,{attributes:true,attributeFilter:['class']});}
@@ -947,7 +931,7 @@ const londonHome=(()=>{
  function update(k,v){cfg=state.londonHome=clean({...cfg,[k]:v});save();tick();}
  function buildSettings(){
   const box=el('div','dw2-lt-studio-content');
-  box.append(el('small','','仅影响伦敦原生首页，不影响书架、朋友圈或聊天壁纸。天气沿用顶栏天气开关和缓存。'));
+  box.append(el('small','','仅影响伦敦原生首页，不影响书架、朋友圈或聊天壁纸。天气仍在原顶栏显示。'));
   if(!supported()){box.append(el('small','','请先导入 London V3.5 首页联动主题。'));return box;}
   function field(label,type,key,min,max,unit=''){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el('input');input.type=type;input.setAttribute('aria-label',label);row.append(head,input);if(type==='checkbox'){input.checked=cfg[key];input.onchange=()=>update(key,input.checked);}else{input.min=String(min);input.max=String(max);input.step='1';input.value=String(cfg[key]);input.classList.add('dw2-lt-theme-material-input');const out=el('small','',input.value+unit);head.append(out);const progress=()=>input.style.setProperty('--dw2-lt-theme-percent',((Number(input.value)-min)/(max-min)*100)+'%');progress();input.oninput=()=>{out.textContent=input.value+unit;progress();cfg=state.londonHome=clean({...cfg,[key]:Number(input.value)});tick();};input.onchange=()=>update(key,Number(input.value));}return row;}
   box.append(field('启用杂志首页','checkbox','enabled'),field('显示独立封面','checkbox','showCover'),field('封面高度','range','height',95,320,'px'),field('封面透明度','range','opacity',0,100,'%'),field('封面纵向位置','range','pos',0,100,'%'));
@@ -955,7 +939,7 @@ const londonHome=(()=>{
   const actions=el('div','dw2-lt-studio-actions');
   const apply=btn('应用链接',()=>{const u=cleanLink(link.value);if(!u){notify('请输入有效的 HTTPS 图片直链','warning');return;}update('link',u);});
   const reset=btn('恢复默认封面',()=>{link.value='';update('link','');});
-  actions.append(apply,reset);box.append(el('small','','独立封面图床链接'),link,actions,el('small','','默认封面：Michael D Beckwith · John Rylands Library · CC0。外链可能受网络限制。'));
+  actions.append(apply,reset);box.append(el('small','','独立封面图床链接'),link,actions,el('small','','默认封面为你选定的首页图片。外链可能受网络限制；恢复默认封面不会改动聊天壁纸。'));
   return box;
  }
  return {init,stop,tick,supported,buildSettings};
@@ -1707,7 +1691,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 杂志首页 · v1.0.1';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 杂志首页 · v1.0.2';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';

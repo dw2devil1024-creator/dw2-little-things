@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Pinyon+Script&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@1,6..96,500;1,6..96,600&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600&family=Playfair+Display:wght@400;500;600&display=swap');
 /* DW2 · Little Things | editorial edge dock | S.A. · DW2 */
@@ -1028,3 +1029,39 @@ html[data-dw2-studio-text="1"][data-dw2-studio-em-weight="1"] body #chat .mes .m
 
 /* v0.9.9: empty scope notice is not a spacer. */
 #dw2-lt-theme-panel .dw2-lt-studio-scope-note:empty{display:none!important}
+
+/* London V3.5 refined welcome: all selectors scoped to the active module.
+   Keep the existing theme import and native chat/topbar completely unchanged. */
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-title{
+ font-family:'Pinyon Script','Cormorant Garamond',Georgia,serif!important;
+ font-style:normal!important;font-weight:400!important;font-synthesis:none!important;
+ font-size:clamp(58px,19vw,96px)!important;letter-spacing:0!important;line-height:1.22!important;
+ margin:10px 0 3px!important;padding:2px 0!important;overflow:visible!important;
+}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ gap:10px!important;padding:9px 1px 6px!important;min-width:0!important;
+}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.dw2-ljh-copy{
+ flex:1 1 0!important;min-width:0!important;font-size:clamp(13px,3.8vw,18px)!important;
+ line-height:1.23!important;white-space:normal!important;overflow-wrap:break-word!important;
+}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts{
+ flex:0 0 auto!important;display:flex!important;align-items:center!important;justify-content:flex-end!important;
+ flex-wrap:nowrap!important;gap:0!important;width:auto!important;min-width:0!important;max-width:100%!important;
+ margin:0!important;padding:0!important;
+}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts:not(:has(>#jd-bookshelf-return)){
+ display:none!important;
+}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts>:not(#jd-bookshelf-return){
+ display:none!important;
+}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts>#jd-bookshelf-return{
+ display:inline-flex!important;flex:0 0 auto!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;
+ gap:0!important;width:auto!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:34px!important;
+ padding:3px 0 3px 4px!important;margin:0!important;border:0!important;background:none!important;box-shadow:none!important;
+ color:var(--ljh-gold)!important;opacity:1!important;font-size:11px!important;white-space:nowrap!important;
+}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-line>.welcomeShortcuts>#jd-bookshelf-return>i{display:none!important;}
+html body:not(.jd-bookshelf-home-active) #chat > .welcomePanel.dw2-ljh-active.dw2-ljh-refined .dw2-ljh-hero{margin-bottom:8px!important;}
