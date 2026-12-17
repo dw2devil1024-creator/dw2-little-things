@@ -891,28 +891,42 @@ const londonHome=(()=>{
  const limit=(v,min,max,d)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
  function cleanLink(v){if(typeof v!=='string'||v.length>4096)return '';try{const u=new URL(v.trim());return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
  function clean(x){return {enabled:true,showCover:x?.showCover!==false,link:cleanLink(x?.link),height:limit(x?.height,95,320,185),opacity:limit(x?.opacity,0,100,100),pos:limit(x?.pos,0,100,47)};}
- let cfg=state.londonHome=clean(state.londonHome),active=false,mounted=null,observer=null,chat=null,frame=0;
+ state.londonHome=clean(state.londonHome);state.momentsHome=clean(state.momentsHome);
+ let active=false,mounted=null,observer=null,chat=null,frame=0,personaModule=null,personaRequested=false;
+ const variant=()=>{try{const s=getComputedStyle(document.documentElement);if(s.getPropertyValue('--dw2-moments-home-bridge').trim()==='1')return 'moments';if(s.getPropertyValue('--dw2-lj-home-bridge').trim()==='1')return 'london';}catch{}return '';};
+ const config=f=>state[f==='moments'?'momentsHome':'londonHome'];
+ const momentsCover='https://2.58sb.cn/file/img/nBAKPVoy.jpg';
+ function readPersona(){if(!personaRequested){personaRequested=true;void import('/scripts/personas.js').then(m=>{personaModule=m;if(active)schedule();}).catch(()=>{});}
+  try{const c=globalThis.SillyTavern?.getContext?.(),id=personaModule?.user_avatar;return {name:String(c?.name1||'黛薇儿'),src:id&&typeof c?.getThumbnailUrl==='function'?c.getThumbnailUrl('persona',id):''};}catch{return {name:'黛薇儿',src:''};}
+ }
  const defaultCover='https://image.58sb.cn/file/img/H2fWq6Fl.jpg';
  // User-selected London homepage cover. A saved custom link still takes precedence.
- const supported=()=>{try{return getComputedStyle(document.documentElement).getPropertyValue('--dw2-lj-home-bridge').trim()==='1';}catch{return false;}};
+ const supported=(f)=>!!variant()&&(!f||variant()===f);
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
  function btn(label,fn){const b=el('button','dw2-ljh-action',label);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b;}
- function restore(){if(!mounted)return;const m=mounted;mounted=null;m.root.classList.remove('dw2-ljh-active','dw2-ljh-refined','dw2-ljh-more','dw2-ljh-editorial');clearDirectory(m);m.shortcutParent.insertBefore(m.shortcuts,m.next?.parentNode===m.shortcutParent?m.next:null);m.hero.remove();m.directory.remove();}
- function mount(root){
+ function restore(){if(!mounted)return;const m=mounted;mounted=null;m.root.classList.remove('dw2-ljh-active','dw2-ljh-refined','dw2-ljh-more','dw2-ljh-editorial','dw2-moments-home');clearDirectory(m);m.shortcutParent.insertBefore(m.shortcuts,m.next?.parentNode===m.shortcutParent?m.next:null);m.hero.remove();m.directory.remove();}
+ function mount(root,f){
+  const moments=f==='moments';
   const shortcuts=root.querySelector('.welcomeShortcuts'),header=root.querySelector('.welcomeHeaderTitle');
   if(!shortcuts||!header)return;
   const hero=el('section','dw2-ljh-hero'),cover=el('div','dw2-ljh-cover'),img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';img.loading='lazy';
   img.onerror=()=>cover.classList.add('dw2-ljh-cover-error');img.onload=()=>cover.classList.remove('dw2-ljh-cover-error');cover.append(img);
-  const meta=el('div','dw2-ljh-meta');meta.append(el('span','','THE PRIVATE EDITION'));
-  const title=el('h1','dw2-ljh-title','London.'),sub=el('div','dw2-ljh-sub','THE ART OF EVERYDAY LIFE'),credit=el('div','dw2-ljh-credit','FOR DW2 · BY SYQ');
-  const line=el('div','dw2-ljh-line'),copy=el('span','dw2-ljh-copy','Somewhere between the pages, we found a little world of our own.');
-  const directory=el('div','dw2-ljh-directory');directory.append(el('span','','Recently Written'),el('small','','CHAPTERS IN PROGRESS · 1896'));
+  const meta=el('div','dw2-ljh-meta');meta.append(el('span','',moments?'PRIVATE DIARY':'THE PRIVATE EDITION'));
+  const title=el('h1','dw2-ljh-title',moments?'Dear Moments.':'London.'),sub=el('div','dw2-ljh-sub',moments?'LIFE, SOFTLY COLLECTED':'THE ART OF EVERYDAY LIFE'),credit=el('div','dw2-ljh-credit','FOR DW2 · BY SYQ');
+  const line=el('div','dw2-ljh-line'),copy=el('span','dw2-ljh-copy',moments?'In ordinary days, we find extraordinary little things.':'Somewhere between the pages, we found a little world of our own.');
+  const directory=el('div','dw2-ljh-directory');directory.append(el('span','',moments?'Little Moments':'Recently Written'),el('small','',moments?'SOMEWHERE IN TIME':'CHAPTERS IN PROGRESS · 1896'));
   const shortcutParent=shortcuts.parentNode,next=shortcuts.nextSibling;
   // The archive always appends its real return button to .welcomeShortcuts.
   // Move only that container, not the native handlers or the individual buttons.
-  meta.append(shortcuts);line.append(copy);hero.append(cover,meta,title,sub,credit,line);root.prepend(hero);header.prepend(directory);
-  root.classList.add('dw2-ljh-active','dw2-ljh-refined');
-  mounted={root,hero,cover,img,shortcuts,shortcutParent,next,directory,rows:new Map(),headerIcons:[],openRow:null};
+  meta.append(shortcuts);line.append(copy);hero.append(cover,meta);
+  let profile=null;
+  if(moments){const section=el('div','dw2-mh-profile'),portrait=el('div','dw2-mh-portrait'),avatar=el('img'),fallback=el('span','','♡'),words=el('div','dw2-mh-profile-copy'),name=el('strong','dw2-mh-name','黛薇儿');
+   avatar.alt='';avatar.hidden=true;avatar.onerror=()=>{avatar.hidden=true;fallback.hidden=false;};avatar.onload=()=>{avatar.hidden=false;fallback.hidden=true;};
+   portrait.append(avatar,fallback);words.append(name,el('span','','Collecting little pieces of happiness.'),el('small','','♡ 仅自己可见 · PRIVATE DIARY'));section.append(portrait,words);hero.append(section);profile={avatar,fallback,name,src:null};
+  }
+  hero.append(title,sub,credit,line);root.prepend(hero);header.prepend(directory);
+  root.classList.add('dw2-ljh-active','dw2-ljh-refined');if(moments)root.classList.add('dw2-moments-home');
+  mounted={root,hero,cover,img,shortcuts,shortcutParent,next,directory,f,profile,rows:new Map(),headerIcons:[],openRow:null};
   decorateDirectory(mounted,header);
  }
  function icon(kind){
@@ -940,7 +954,7 @@ const londonHome=(()=>{
   return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'}).format(d).toUpperCase():raw;
  }
  function restoreRow(rec){
-  rec.row.classList.remove('dw2-ljh-row-open','dw2-ljh-row-ready');rec.more.remove();rec.actions?.removeEventListener('click',rec.actionClick);
+  rec.row.classList.remove('dw2-ljh-row-open','dw2-ljh-row-ready');rec.more.remove();rec.timeline?.remove();rec.actions?.removeEventListener('click',rec.actionClick);
   for(const s of rec.icons)s.remove();
   if(rec.date&&rec.date.textContent===rec.formatted)rec.date.textContent=rec.original;
  }
@@ -953,8 +967,10 @@ const londonHome=(()=>{
    const more=el('button','dw2-ljh-row-more');more.type='button';more.title='故事管理';more.setAttribute('aria-label','故事管理');more.setAttribute('aria-expanded','false');more.append(icon('more'));
    const date=row.querySelector('.chatDate'),original=date?.textContent||'',formatted=date?formatDate(date):'';
    if(date)date.textContent=formatted;
+   let timeline=null,shown=formatted;
+   if(m.f==='moments'){const match=formatted.match(/^(\d{2}) ([A-Z]{3}) (\d{4})$/);if(match){timeline=el('span','dw2-mh-date');timeline.append(el('strong','',match[1]),el('small','',match[2]));timeline.setAttribute('aria-label',formatted);row.prepend(timeline);if(date){shown=match[3];date.textContent=shown;}}}
    const icons=[];for(const [sel,kind] of [['.pinChat','pin'],['.renameChat','edit'],['.deleteChat','trash']]){const b=actions.querySelector(sel);if(b){const s=icon(kind);b.append(s);icons.push(s);}}
-   const rec={row,more,actions,date,original,formatted,icons,actionClick:null};
+   const rec={row,more,actions,date,original,formatted:shown,timeline,icons,actionClick:null};
    more.onclick=e=>{e.preventDefault();e.stopPropagation();const was=m.openRow===rec;closeRow(m);if(!was){m.openRow=rec;row.classList.add('dw2-ljh-row-open');more.setAttribute('aria-expanded','true');}};
    // Native handlers execute on the original buttons, including delete confirmation.
    rec.actionClick=e=>{if(e.target.closest('button'))closeRow(m);};
@@ -1016,36 +1032,38 @@ const londonHome=(()=>{
  function syncMore(m){
   const b=m.root.querySelector('button.showMoreChats');if(!b)return;
   if(!b.querySelector('.dw2-ljh-more-label'))b.append(el('span','dw2-ljh-more-label',''));
-  const expanded=b.classList.contains('rotated'),label=b.querySelector('.dw2-ljh-more-label'),word=expanded?'COLLAPSE STORIES':'VIEW MORE STORIES';
+  const expanded=b.classList.contains('rotated'),label=b.querySelector('.dw2-ljh-more-label'),word=m.f==='moments'?(expanded?'收起回忆 · LESS':'MORE LITTLE MEMORIES'):(expanded?'COLLAPSE STORIES':'VIEW MORE STORIES');
   if(label.textContent!==word)label.textContent=word;
   b.setAttribute('aria-expanded',String(expanded));
  }
- function paint(){if(!mounted)return;const m=mounted;decorateRows(m);syncMore(m);
+ function paint(){if(!mounted)return;const m=mounted,cfg=config(m.f);decorateRows(m);syncMore(m);
+  if(m.profile){const p=readPersona(),view=m.profile;if(view.name.textContent!==p.name)view.name.textContent=p.name;if(view.src!==p.src){view.src=p.src;view.avatar.hidden=true;view.fallback.hidden=false;if(p.src)view.avatar.src=p.src;else view.avatar.removeAttribute('src');}}
   m.cover.hidden=!cfg.showCover;
   m.cover.style.setProperty('--ljh-cover-height',cfg.height+'px');m.cover.style.setProperty('--ljh-cover-opacity',String(cfg.opacity/100));m.cover.style.setProperty('--ljh-cover-pos',cfg.pos+'%');
-  const src=cfg.link||defaultCover;if(cfg.showCover&&m.img.getAttribute('src')!==src){m.cover.classList.remove('dw2-ljh-cover-error');m.img.src=src;}
+  const src=cfg.link||(m.f==='moments'?momentsCover:defaultCover);if(cfg.showCover&&m.img.getAttribute('src')!==src){m.cover.classList.remove('dw2-ljh-cover-error');m.img.src=src;}
   if(!cfg.showCover)m.img.removeAttribute('src');
 
  }
  function schedule(){if(active&&!frame)frame=requestAnimationFrame(()=>{frame=0;tick();});}
  function tick(){if(!active)return;const c=document.getElementById('chat');if(c!==chat){chat=c;observer?.disconnect();if(chat)observer?.observe(chat,{childList:true});if(document.body)observer?.observe(document.body,{attributes:true,attributeFilter:['class']});}
-  const root=supported()&&!document.body?.classList.contains('jd-bookshelf-home-active')?chat?.querySelector(':scope > .welcomePanel'):null;
-  if(mounted&&mounted.root!==root)restore();if(root&&!mounted)mount(root);paint();
+  const f=variant(),root=f&&!document.body?.classList.contains('jd-bookshelf-home-active')?chat?.querySelector(':scope > .welcomePanel'):null;
+  if(mounted&&(mounted.root!==root||mounted.f!==f))restore();if(root&&!mounted)mount(root,f);paint();
  }
  function init(){if(active)return;active=true;observer=new MutationObserver(schedule);chat=null;tick();}
  function stop(){active=false;observer?.disconnect();observer=null;if(frame)cancelAnimationFrame(frame);frame=0;chat=null;restore();}
- function update(k,v){cfg=state.londonHome=clean({...cfg,[k]:v});save();tick();}
- function buildSettings(){
-  const box=el('div','dw2-lt-studio-content');
-  box.append(el('small','','仅影响伦敦原生首页，不影响书架、朋友圈或聊天壁纸。天气仍在原顶栏显示。'));
-  if(!supported()){box.append(el('small','','请先导入 London V3.6 首页定稿主题。'));return box;}
-  function field(label,type,key,min,max,unit=''){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el('input');input.type=type;input.setAttribute('aria-label',label);row.append(head,input);if(type==='checkbox'){input.checked=cfg[key];input.onchange=()=>update(key,input.checked);}else{input.min=String(min);input.max=String(max);input.step='1';input.value=String(cfg[key]);input.classList.add('dw2-lt-theme-material-input');const out=el('small','',input.value+unit);head.append(out);const progress=()=>input.style.setProperty('--dw2-lt-theme-percent',((Number(input.value)-min)/(max-min)*100)+'%');progress();input.oninput=()=>{out.textContent=input.value+unit;progress();cfg=state.londonHome=clean({...cfg,[key]:Number(input.value)});tick();};input.onchange=()=>update(key,Number(input.value));}return row;}
+ function buildSettings(f='london'){
+  const box=el('div','dw2-lt-studio-content'),key=f==='moments'?'momentsHome':'londonHome';
+  const cfg=config(f);
+  function update(k,v){state[key]=clean({...state[key],[k]:v});save();tick();}
+  box.append(el('small','',f==='moments'?'仅影响朋友圈原生首页，独立于聊天封面、伦敦与书架。':'仅影响伦敦原生首页，不影响书架、朋友圈或聊天壁纸。天气仍在原顶栏显示。'));
+  if(!supported(f)){box.append(el('small','',f==='moments'?'请导入 Dear Moments V1.2 首页主题。':'请先导入 London V3.6 首页定稿主题。'));return box;}
+  function field(label,type,key,min,max,unit=''){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el('input');input.type=type;input.setAttribute('aria-label',label);row.append(head,input);if(type==='checkbox'){input.checked=cfg[key];input.onchange=()=>update(key,input.checked);}else{input.min=String(min);input.max=String(max);input.step='1';input.value=String(cfg[key]);input.classList.add('dw2-lt-theme-material-input');const out=el('small','',input.value+unit);head.append(out);const progress=()=>input.style.setProperty('--dw2-lt-theme-percent',((Number(input.value)-min)/(max-min)*100)+'%');progress();input.oninput=()=>{out.textContent=input.value+unit;progress();state[f==='moments'?'momentsHome':'londonHome']=clean({...config(f),[key]:Number(input.value)});tick();};input.onchange=()=>update(key,Number(input.value));}return row;}
   box.append(field('显示独立封面','checkbox','showCover'),field('封面高度','range','height',95,320,'px'),field('封面透明度','range','opacity',0,100,'%'),field('封面纵向位置','range','pos',0,100,'%'));
-  const link=el('input');link.type='url';link.maxLength=4096;link.placeholder='https://…';link.value=cfg.link;link.setAttribute('aria-label','伦敦首页封面直链');
+  const link=el('input');link.type='url';link.maxLength=4096;link.placeholder='https://…';link.value=cfg.link;link.setAttribute('aria-label',f==='moments'?'朋友圈首页封面直链':'伦敦首页封面直链');
   const actions=el('div','dw2-lt-studio-actions');
   const apply=btn('应用链接',()=>{const u=cleanLink(link.value);if(!u){notify('请输入有效的 HTTPS 图片直链','warning');return;}update('link',u);});
   const reset=btn('恢复默认封面',()=>{link.value='';update('link','');});
-  actions.append(apply,reset);box.append(el('small','','独立封面图床链接'),link,actions,el('small','','默认封面为你选定的首页图片。外链可能受网络限制；恢复默认封面不会改动聊天壁纸。'));
+  actions.append(apply,reset);box.append(el('small','','独立封面图床链接'),link,actions,el('small','','默认封面独立于聊天封面。外链可能受网络限制；恢复默认封面不会改动聊天壁纸。'));
   return box;
  }
  return {init,stop,tick,supported,buildSettings};
@@ -1256,7 +1274,8 @@ const studio=(()=>{
   const master=field('启用外观工作室','checkbox',cfg.enabled,v=>{cfg.enabled=v;save();sync();tick(true);render(true);});panel.append(master);
   const subtitle=el('small','',!supported()?'请选择 London 或朋友圈联动主题。':(f==='london'?'London':'Moments')+' · '+(scope==='role'?'当前角色':'全局')+' · '+(cfg.roles[roleKey()]?'已绑定外观档案':'未绑定档案'));panel.append(subtitle);
   const scopes=el('div','dw2-lt-studio-actions');for(const [id,label] of [['global','全局'],['role','当前角色']]){const b=btn(label,()=>{scope=id;render(true);});b.disabled=id==='role'&&!c.entity;b.setAttribute('aria-pressed',String(scope===id));scopes.append(b);}if(!c.entity)scope='global';panel.append(scopes);
-  if(f==='london')panel.append(section('00 · London 杂志首页',b=>b.append(londonHome.buildSettings())));
+  if(f==='london')panel.append(section('00 · London 杂志首页',b=>b.append(londonHome.buildSettings('london'))));
+  if(f==='mufy-moments')panel.append(section('00 · Dear Moments 私人首页',b=>b.append(londonHome.buildSettings('moments'))));
   if(!supported()||!cfg.enabled)return;const s=settingsFor(f,scope==='role'?c.entity:'');
   const update=(part,k,v)=>editSettings(x=>{x[part][k]=v;if(part==='cover')x.coverEdited=true;});
   panel.append(section('01 · 角色外观档案',b=>{b.append(el('small','','保存当前主题的日夜材质、氛围、刊头和工作室设置。原生主题由 TT 角色绑定决定。'));const a=el('div','dw2-lt-studio-actions'),saveBtn=btn('保存当前角色档案',saveRole),clearBtn=btn('解除档案',clearRole);saveBtn.disabled=!c.entity;clearBtn.disabled=!cfg.roles[roleKey()];a.append(saveBtn,clearBtn);b.append(a,fileControl('专属背景','background'),el('small','','背景图片随上方所选全局 / 角色范围保存。'));}));
@@ -1797,7 +1816,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 杂志首页 · v1.0.4';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 私人首页 · v1.0.5';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';
