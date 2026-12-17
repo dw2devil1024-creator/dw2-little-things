@@ -1057,17 +1057,18 @@ const londonHome=(()=>{
  function stop(){active=false;observer?.disconnect();observer=null;if(frame)cancelAnimationFrame(frame);frame=0;chat=null;restore();}
  function buildSettings(f='london'){
   const box=el('div','dw2-lt-studio-content'),key=f==='moments'?'momentsHome':'londonHome';
-  const cfg=config(f);
+  const cfg=config(f),rangeViews=new Map();
   function update(k,v){state[key]=clean({...state[key],[k]:v});save();tick();}
   box.append(el('small','',f==='moments'?'仅影响朋友圈原生首页，独立于聊天封面、伦敦与书架。':'仅影响伦敦原生首页，不影响书架、朋友圈或聊天壁纸。天气仍在原顶栏显示。'));
   if(!supported(f)){box.append(el('small','',f==='moments'?'请导入 Dear Moments V1.3 首页主题。':'请先导入 London V3.8 星光私刊主题。'));return box;}
-  function field(label,type,key,min,max,unit=''){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el('input');input.type=type;input.setAttribute('aria-label',label);row.append(head,input);if(type==='checkbox'){input.checked=cfg[key];input.onchange=()=>update(key,input.checked);}else{input.min=String(min);input.max=String(max);input.step='1';input.value=String(cfg[key]);input.classList.add('dw2-lt-theme-material-input');const out=el('small','',input.value+unit);head.append(out);const progress=()=>input.style.setProperty('--dw2-lt-theme-percent',((Number(input.value)-min)/(max-min)*100)+'%');progress();input.oninput=()=>{out.textContent=input.value+unit;progress();state[f==='moments'?'momentsHome':'londonHome']=clean({...config(f),[key]:Number(input.value)});tick();};input.onchange=()=>update(key,Number(input.value));}return row;}
+  function field(label,type,key,min,max,unit=''){const row=el('label','dw2-lt-studio-field'),head=el('span','',label),input=el('input');input.type=type;input.setAttribute('aria-label',label);row.append(head,input);if(type==='checkbox'){input.checked=cfg[key];input.onchange=()=>update(key,input.checked);}else{input.min=String(min);input.max=String(max);input.step='1';input.value=String(cfg[key]);input.classList.add('dw2-lt-theme-material-input');const out=el('small','',input.value+unit);head.append(out);const progress=()=>input.style.setProperty('--dw2-lt-theme-percent',((Number(input.value)-min)/(max-min)*100)+'%');progress();rangeViews.set(key,value=>{input.value=String(value);out.textContent=input.value+unit;progress();});input.oninput=()=>{out.textContent=input.value+unit;progress();state[f==='moments'?'momentsHome':'londonHome']=clean({...config(f),[key]:Number(input.value)});tick();};input.onchange=()=>update(key,Number(input.value));}return row;}
   box.append(field('显示独立封面','checkbox','showCover'),field('封面高度','range','height',95,320,'px'),field('封面透明度','range','opacity',0,100,'%'),field('封面纵向位置','range','pos',0,100,'%'));
   const link=el('input');link.type='url';link.maxLength=4096;link.placeholder='https://…';link.value=cfg.link;link.setAttribute('aria-label',f==='moments'?'朋友圈首页封面直链':'伦敦首页封面直链');
   const actions=el('div','dw2-lt-studio-actions');
   const apply=btn('应用链接',()=>{const u=cleanLink(link.value);if(!u){notify('请输入有效的 HTTPS 图片直链','warning');return;}update('link',u);});
   const reset=btn('恢复默认封面',()=>{link.value='';update('link','');});
-  actions.append(apply,reset);box.append(el('small','','独立封面图床链接'),link,actions,el('small','','默认封面独立于聊天封面。外链可能受网络限制；恢复默认封面不会改动聊天壁纸。'));
+  const resetValues=btn('恢复默认数值',()=>{const values={height:defaults.height,opacity:defaults.opacity,pos:defaults.pos};state[key]=clean({...config(f),...values});for(const [k,value] of Object.entries(values))rangeViews.get(k)?.(value);save();tick();});
+  actions.classList.add('dw2-lt-home-cover-actions');actions.append(apply,reset,resetValues);box.append(el('small','','独立封面图床链接'),link,actions,el('small','','恢复默认封面只重置图片；恢复默认数值只重置高度、透明度、纵向位置，不影响图片、显示开关或聊天壁纸。'));
   return box;
  }
  return {init,stop,tick,supported,buildSettings};
@@ -1820,7 +1821,7 @@ function mountSettings(){
  header.append(title,arrow);
  const body=document.createElement('div');body.className='inline-drawer-content';body.style.display='none';
  const versionNote=document.createElement('p');versionNote.className='dw2-lt-version-note';
- versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 私人首页 · v1.0.7';
+ versionNote.textContent='独立模块开关 · 悬浮收纳 · 背景调节 · 楼层操作 · 外观 · 氛围 · 刊头 · 工作室 · 私人首页 · v1.0.8';
  const floatBox=document.createElement('div');floatBox.className='dw2-lt-module-box';
  const floatRow=document.createElement('label');floatRow.className='dw2-lt-switch';
  const floatCheck=document.createElement('input');floatCheck.type='checkbox';

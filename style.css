@@ -937,6 +937,8 @@
 #dw2-lt-theme-panel .dw2-lt-studio-pane button[aria-pressed=true]{background:color-mix(in srgb,currentColor 12%,transparent)!important;border-color:color-mix(in srgb,currentColor 40%,transparent)!important}
 #dw2-lt-theme-panel .dw2-lt-studio-pane button:disabled{opacity:.4!important}
 #dw2-lt-theme-panel .dw2-lt-studio-actions,#dw2-lt-theme-panel .dw2-lt-studio-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+#dw2-lt-theme-panel .dw2-lt-studio-actions.dw2-lt-home-cover-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#dw2-lt-theme-panel .dw2-lt-home-cover-actions>button{min-width:0;padding-inline:3px!important;font-size:clamp(10px,2.8vw,12px)!important;white-space:nowrap;letter-spacing:0!important}
 #dw2-lt-theme-panel .dw2-lt-studio-field{display:grid;gap:4px;min-width:0;font-size:11px}
 #dw2-lt-theme-panel .dw2-lt-studio-field>span{display:flex;align-items:center;justify-content:space-between}
 #dw2-lt-theme-panel .dw2-lt-studio-field:has(input[type=checkbox]){display:flex;align-items:center;justify-content:space-between}
